@@ -911,7 +911,7 @@ export default function App() {
             {messages.length === 0 ? (
               <WelcomeScreen />
             ) : (
-              <div className="w-full max-w-3xl mx-auto px-3.5 sm:px-6 pt-4 pb-6 space-y-2">
+              <div className="w-full max-w-3xl mx-auto px-3.5 sm:px-6 pt-3 pb-4 space-y-1">
                 {messages.map((msg) => (
                   <MessageItem
                     key={msg.id}

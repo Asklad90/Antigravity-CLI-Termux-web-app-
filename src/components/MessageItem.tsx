@@ -15,7 +15,6 @@ import type {
   ResponseModifier,
   TermuxBridgeConfig,
 } from "../types";
-import { AntigravityMark } from "./AntigravityMark";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ThinkingPanel } from "./ThinkingPanel";
 import { stripMarkdownForSpeech } from "../lib/termuxBridge";
@@ -115,7 +114,7 @@ export function MessageItem({
 
   if (message.role === "user") {
     return (
-      <div className="flex flex-col items-end gap-2 py-2">
+      <div className="flex flex-col items-end gap-1.5 py-1.5">
         {message.attachments && message.attachments.length > 0 && (
           <div className="flex flex-wrap justify-end gap-2 max-w-[88%]">
             {message.attachments.map((att) =>
@@ -197,190 +196,168 @@ export function MessageItem({
   const hasAnswerText = Boolean(message.text && message.text.length > 0);
 
   return (
-    <div className="py-3">
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-[#1A73E8]/10 dark:bg-[#4C8DF6]/15 text-[#1A73E8] dark:text-[#7CACF8]">
-          <AntigravityMark className="w-4 h-4" />
-        </div>
+    <div className="py-1.5">
+      <div className="min-w-0">
+        <ThinkingPanel
+          steps={message.thinkingSteps}
+          thought={message.thought}
+          startedAt={message.thinkingStartedAt}
+          endedAt={message.thinkingEndedAt}
+          isStreaming={message.isStreaming}
+          hasAnswerText={hasAnswerText}
+        />
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-xs text-[#5F6368] dark:text-[#9AA0A6] mb-1.5">
-            <span className="font-display font-semibold text-[#111318] dark:text-[#E8EAED]">
-              Antigravity CLI
-            </span>
-            {message.statusNote && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="truncate font-mono">{message.statusNote}</span>
-              </>
-            )}
+        {message.error ? (
+          <div className="p-3 rounded-2xl bg-rose-500/[0.08] border border-rose-500/25 text-sm text-rose-700 dark:text-rose-300 space-y-2">
+            <p>{message.error}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onRegenerate(message.id)}
+                className="min-h-[36px] px-3 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-xs font-medium text-rose-700 dark:text-rose-200 transition-colors cursor-pointer"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={onOpenBridge}
+                className="min-h-[36px] px-3 rounded-xl bg-black/[0.06] dark:bg-white/[0.08] hover:bg-black/[0.1] dark:hover:bg-white/[0.12] text-xs font-medium text-[#111318] dark:text-[#E8EAED] transition-colors cursor-pointer"
+              >
+                Backend Settings
+              </button>
+            </div>
           </div>
-
-          <ThinkingPanel
-            steps={message.thinkingSteps}
-            thought={message.thought}
-            startedAt={message.thinkingStartedAt}
-            endedAt={message.thinkingEndedAt}
-            isStreaming={message.isStreaming}
-            hasAnswerText={hasAnswerText}
+        ) : hasAnswerText ? (
+          <MarkdownMessage
+            content={message.text}
+            bridgeConfig={bridgeConfig}
+            bridgeConnected={bridgeConnected}
+            onOpenBridge={onOpenBridge}
           />
+        ) : null}
 
-          {message.error ? (
-            <div className="p-3.5 rounded-2xl bg-rose-500/[0.08] border border-rose-500/25 text-sm text-rose-700 dark:text-rose-300 space-y-2.5">
-              <p>{message.error}</p>
-              <div className="flex flex-wrap items-center gap-2">
+        {hasSources && (
+          <div className="mt-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.07]">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] mb-1.5">
+              <Globe className="w-3.5 h-3.5" />
+              <span>Sources</span>
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {message.sources!.map((src) => {
+                let host = src.uri;
+                try {
+                  host = new URL(src.uri).hostname.replace(/^www\./, "");
+                } catch {
+                  // keep original
+                }
+                return (
+                  <a
+                    key={src.uri}
+                    href={src.uri}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-[#1A73E8] dark:text-[#7CACF8] hover:underline underline-offset-2 truncate max-w-[260px]"
+                    title={src.title}
+                  >
+                    {src.title || host}
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {!message.isStreaming && message.text && !message.error && (
+          <div className="mt-1.5 -ml-1.5 flex items-center gap-0.5 relative">
+            <button
+              type="button"
+              onClick={handleToggleSpeech}
+              title={isSpeaking ? "Stop reading" : "Listen"}
+              aria-label={isSpeaking ? "Stop reading" : "Listen"}
+              className={`h-8 w-8 inline-flex items-center justify-center rounded-full transition-colors cursor-pointer ${
+                isSpeaking
+                  ? "text-[#1A73E8] dark:text-[#7CACF8] bg-[#1A73E8]/10 dark:bg-[#4C8DF6]/15"
+                  : "text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+              }`}
+            >
+              {isSpeaking ? (
+                <Square className="w-3.5 h-3.5 fill-current" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopy}
+              title={copied ? "Copied" : "Copy"}
+              aria-label="Copy response"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            {isLastAssistant && !isGenerating && (
+              <>
                 <button
                   type="button"
                   onClick={() => onRegenerate(message.id)}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-xs font-medium text-rose-700 dark:text-rose-200 transition-colors cursor-pointer"
+                  title="Regenerate"
+                  aria-label="Regenerate response"
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
-                  Retry
+                  <RefreshCw className="w-3.5 h-3.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={onOpenBridge}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-black/[0.06] dark:bg-white/[0.08] hover:bg-black/[0.1] dark:hover:bg-white/[0.12] text-xs font-medium text-[#111318] dark:text-[#E8EAED] transition-colors cursor-pointer"
-                >
-                  Backend Settings
-                </button>
-              </div>
-            </div>
-          ) : hasAnswerText ? (
-            <MarkdownMessage
-              content={message.text}
-              bridgeConfig={bridgeConfig}
-              bridgeConnected={bridgeConnected}
-              onOpenBridge={onOpenBridge}
-            />
-          ) : null}
 
-          {hasSources && (
-            <div className="mt-4 pt-3 border-t border-black/[0.06] dark:border-white/[0.07]">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] mb-2">
-                <Globe className="w-3.5 h-3.5" />
-                <span>Sources</span>
-              </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-                {message.sources!.map((src) => {
-                  let host = src.uri;
-                  try {
-                    host = new URL(src.uri).hostname.replace(/^www\./, "");
-                  } catch {
-                    // keep original
-                  }
-                  return (
-                    <a
-                      key={src.uri}
-                      href={src.uri}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-[#1A73E8] dark:text-[#7CACF8] hover:underline underline-offset-2 truncate max-w-[260px]"
-                      title={src.title}
-                    >
-                      {src.title || host}
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {!message.isStreaming && message.text && !message.error && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-0.5 relative">
-              <button
-                type="button"
-                onClick={handleToggleSpeech}
-                aria-label={isSpeaking ? "Stop reading" : "Listen"}
-                className={`min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                  isSpeaking
-                    ? "text-[#1A73E8] dark:text-[#7CACF8] bg-[#1A73E8]/10 dark:bg-[#4C8DF6]/15"
-                    : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-                }`}
-              >
-                {isSpeaking ? (
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                ) : (
-                  <Volume2 className="w-4 h-4" />
-                )}
-                <span className="hidden sm:inline">
-                  {isSpeaking ? "Stop" : "Listen"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopy}
-                aria-label="Copy response"
-                className="min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-              >
-                {copied ? (
-                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Copy className="w-4 h-4" />
-                )}
-                <span className="hidden sm:inline">
-                  {copied ? "Copied" : "Copy"}
-                </span>
-              </button>
-
-              {isLastAssistant && !isGenerating && (
-                <>
+                <div className="relative">
                   <button
                     type="button"
-                    onClick={() => onRegenerate(message.id)}
-                    aria-label="Regenerate response"
-                    className="min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    onClick={() => setShowModifyMenu((v) => !v)}
+                    title="Modify response"
+                    aria-label="Modify response"
+                    className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
-                    <RefreshCw className="w-4 h-4" />
-                    <span className="hidden sm:inline">Retry</span>
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
                   </button>
 
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setShowModifyMenu((v) => !v)}
-                      aria-label="Modify response"
-                      className="min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                    >
-                      <SlidersHorizontal className="w-4 h-4" />
-                      <span className="hidden sm:inline">Modify</span>
-                    </button>
+                  {showModifyMenu && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-20"
+                        onClick={() => setShowModifyMenu(false)}
+                      />
+                      <div className="absolute left-0 bottom-10 z-30 w-40 py-1 rounded-2xl bg-white dark:bg-[#161616] border border-black/[0.09] dark:border-white/[0.12] shadow-xl">
+                        {MODIFIERS.map((mod) => (
+                          <button
+                            key={mod.id}
+                            type="button"
+                            onClick={() => {
+                              setShowModifyMenu(false);
+                              onModify(message.id, mod.id);
+                            }}
+                            className="w-full min-h-[38px] px-3.5 text-left text-xs text-[#111318] dark:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                          >
+                            {mod.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
-                    {showModifyMenu && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-20"
-                          onClick={() => setShowModifyMenu(false)}
-                        />
-                        <div className="absolute left-0 bottom-12 z-30 w-44 py-1.5 rounded-2xl bg-white dark:bg-[#161616] border border-black/[0.09] dark:border-white/[0.12] shadow-xl">
-                          {MODIFIERS.map((mod) => (
-                            <button
-                              key={mod.id}
-                              type="button"
-                              onClick={() => {
-                                setShowModifyMenu(false);
-                                onModify(message.id, mod.id);
-                              }}
-                              className="w-full min-h-[42px] px-4 text-left text-sm text-[#111318] dark:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                            >
-                              {mod.label}
-                            </button>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {ttsError && (
-            <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-              {ttsError}
-            </p>
-          )}
-        </div>
+        {ttsError && (
+          <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+            {ttsError}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-const CACHE_NAME = "antigravity-mobile-shell-v1";
+const CACHE_NAME = "antigravity-mobile-shell-v2";
 const API_PREFIXES = [
   "/chat",
   "/health",

@@ -56,10 +56,7 @@ export function ThinkingPanel({
     }
   }, [isStreaming, hasExpandableDetails]);
 
-  const shouldRender =
-    isThinkingActive ||
-    hasExpandableDetails ||
-    Boolean(startedAt && endedAt && hasAnswerText);
+  const shouldRender = isThinkingActive || hasExpandableDetails;
 
   if (!shouldRender) {
     return null;
@@ -69,11 +66,10 @@ export function ThinkingPanel({
   const elapsedMs = startedAt ? Math.max(0, effectiveEnd - startedAt) : 0;
   const durationLabel = formatElapsedDuration(elapsedMs);
 
-  const showCollapsedSummaryFormat = !isThinkingActive;
   const canToggle = hasExpandableDetails;
 
   return (
-    <div className="mb-3 select-none">
+    <div className="mb-1.5 select-none">
       <button
         type="button"
         disabled={!canToggle}
@@ -81,17 +77,17 @@ export function ThinkingPanel({
           if (canToggle) setExpanded((prev) => !prev);
         }}
         aria-expanded={canToggle ? expanded : undefined}
-        className={`min-h-[34px] py-1 px-1.5 -ml-1.5 rounded-lg inline-flex items-center gap-1.5 text-[13px] leading-5 text-[#6B7280] dark:text-[#8E95A2] transition-colors ${
+        className={`min-h-[28px] py-0.5 px-1.5 -ml-1.5 rounded-lg inline-flex items-center gap-1.5 text-xs leading-5 text-[#6B7280] dark:text-[#8E95A2] transition-colors ${
           canToggle
             ? "hover:text-[#374151] dark:hover:text-[#C5CBD3] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] cursor-pointer"
             : "cursor-default"
         }`}
       >
-        <span className="font-medium tracking-[-0.005em]">
-          Thinking it through
+        <span className={`font-medium ${isThinkingActive ? "animate-pulse" : ""}`}>
+          {isThinkingActive ? "Thinking..." : "Thought"}
         </span>
 
-        {showCollapsedSummaryFormat ? (
+        {!isThinkingActive && (
           <>
             <span aria-hidden="true" className="text-[#9CA3AF] dark:text-[#636B78]">
               ·
@@ -100,16 +96,12 @@ export function ThinkingPanel({
               {durationLabel}
             </span>
           </>
-        ) : (
-          <span className="tabular-nums text-[#868E96] dark:text-[#78808C] ml-0.5">
-            {durationLabel}
-          </span>
         )}
 
         {canToggle && (
           <span
             aria-hidden="true"
-            className="text-[#9CA3AF] dark:text-[#6B7280] ml-0.5 inline-flex items-center"
+            className="text-[#9CA3AF] dark:text-[#6B7280] inline-flex items-center"
           >
             {expanded ? (
               <ChevronDown className="w-3.5 h-3.5" />
