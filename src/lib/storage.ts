@@ -1,0 +1,191 @@
+import type { ChatSession, TermuxBridgeConfig } from "../types";
+
+const SESSIONS_KEY = "antigravity_mobile_sessions_v1";
+const BRIDGE_KEY = "antigravity_mobile_bridge_v2";
+const THEME_KEY = "antigravity_mobile_theme_v1";
+
+export const DEFAULT_BRIDGE_CONFIG: TermuxBridgeConfig = {
+  url: "http://127.0.0.1:8787",
+  chatPath: "/chat",
+  healthPath: "/health",
+  execPath: "/exec",
+  filesPath: "/files",
+  token: "",
+  cwd: "",
+  cliCmd: "antigravity",
+};
+
+export function loadSessions(): ChatSession[] {
+  try {
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((s) => ({
+      ...s,
+      messages: Array.isArray(s.messages)
+        ? s.messages.map((m: Record<string, unknown>) => ({ ...m, isStreaming: false }))
+        : [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveSessions(sessions: ChatSession[]): void {
+  try {
+    const compact = sessions.slice(0, 60).map((session) => ({
+      ...session,
+      messages: session.messages.map((msg) => ({
+        ...msg,
+        isStreaming: false,
+        attachments: msg.attachments?.map((att) => ({
+          ...att,
+          base64Data: att.kind === "image" ? undefined : att.base64Data,
+        })),
+      })),
+    }));
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(compact));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function loadBridgeConfig(): TermuxBridgeConfig {
+  try {
+    const raw = localStorage.getItem(BRIDGE_KEY);
+    if (!raw) return { ...DEFAULT_BRIDGE_CONFIG };
+    const parsed = JSON.parse(raw);
+    return {
+      url:
+        typeof parsed.url === "string" && parsed.url.trim()
+          ? parsed.url
+          : DEFAULT_BRIDGE_CONFIG.url,
+      chatPath:
+        typeof parsed.chatPath === "string" && parsed.chatPath.trim()
+          ? parsed.chatPath
+          : DEFAULT_BRIDGE_CONFIG.chatPath,
+      healthPath:
+        typeof parsed.healthPath === "string" && parsed.healthPath.trim()
+          ? parsed.healthPath
+          : DEFAULT_BRIDGE_CONFIG.healthPath,
+      execPath:
+        typeof parsed.execPath === "string" && parsed.execPath.trim()
+          ? parsed.execPath
+          : DEFAULT_BRIDGE_CONFIG.execPath,
+      filesPath:
+        typeof parsed.filesPath === "string" && parsed.filesPath.trim()
+          ? parsed.filesPath
+          : DEFAULT_BRIDGE_CONFIG.filesPath,
+      token: typeof parsed.token === "string" ? parsed.token : "",
+      cwd: typeof parsed.cwd === "string" ? parsed.cwd : "",
+      cliCmd:
+        typeof parsed.cliCmd === "string" && parsed.cliCmd.trim()
+          ? parsed.cliCmd
+          : DEFAULT_BRIDGE_CONFIG.cliCmd,
+    };
+  } catch {
+    return { ...DEFAULT_BRIDGE_CONFIG };
+  }
+}
+
+export function saveBridgeConfig(config: TermuxBridgeConfig): void {
+  try {
+    localStorage.setItem(BRIDGE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadTheme(): "dark" | "light" {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Default dark for OLED Termux ergonomics
+  }
+  return "dark";
+}
+
+export function saveTheme(theme: "dark" | "light"): void {
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export type ThinkingOrbPresetId =
+  | "reasoning-twins"
+  | "reasoning"
+  | "working-gyro"
+  | "searching-lighthouse"
+  | "background-spiral"
+  | "compacting-fuse";
+
+export interface ThinkingOrbPreset {
+  id: ThinkingOrbPresetId;
+  label: string;
+  state: "reasoning" | "working" | "searching" | "background" | "compacting";
+  variant: string;
+}
+
+export const THINKING_ORB_PRESETS: ThinkingOrbPreset[] = [
+  { id: "reasoning-twins", label: "Twins", state: "reasoning", variant: "twins" },
+  { id: "reasoning", label: "Reasoning", state: "reasoning", variant: "default" },
+  { id: "working-gyro", label: "Gyro", state: "working", variant: "gyro" },
+  { id: "searching-lighthouse", label: "Lighthouse", state: "searching", variant: "lighthouse" },
+  { id: "background-spiral", label: "Spiral", state: "background", variant: "spiral" },
+  { id: "compacting-fuse", label: "Fuse", state: "compacting", variant: "fuse" },
+];
+
+const ORB_KEY = "antigravity_mobile_orb_v1";
+
+export function loadOrbPreset(): ThinkingOrbPresetId {
+  try {
+    const saved = localStorage.getItem(ORB_KEY) as ThinkingOrbPresetId | null;
+    if (saved && THINKING_ORB_PRESETS.some((p) => p.id === saved)) {
+      return saved;
+    }
+  } catch {
+    // Fallback to default
+  }
+  return "reasoning-twins";
+}
+
+export function saveOrbPreset(id: ThinkingOrbPresetId): void {
+  try {
+    localStorage.setItem(ORB_KEY, id);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getOrbPreset(id: ThinkingOrbPresetId): ThinkingOrbPreset {
+  return (
+    THINKING_ORB_PRESETS.find((p) => p.id === id) || THINKING_ORB_PRESETS[0]
+  );
+}
+
+export function exportSessionAsMarkdown(session: ChatSession): string {
+  const header = `# ${session.title}\n\nExported ${new Date().toLocaleString()}\n\n---\n\n`;
+  const body = session.messages
+    .map((m) => {
+      const speaker = m.role === "user" ? "User" : "Antigravity CLI";
+      const stepLines =
+        m.thinkingSteps && m.thinkingSteps.length > 0
+          ? m.thinkingSteps
+              .map((s) => `- [${s.status === "done" ? "x" : " "}] ${s.label}`)
+              .join("\n")
+          : "";
+      const detailContent = [stepLines, m.thought?.trim()]
+        .filter(Boolean)
+        .join("\n\n");
+      const thoughtBlock = detailContent
+        ? `\n<details>\n<summary>Thinking it through</summary>\n\n${detailContent}\n\n</details>\n\n`
+        : "";
+      return `## ${speaker}\n\n${thoughtBlock}${m.text}\n`;
+    })
+    .join("\n---\n\n");
+  return header + body;
+}

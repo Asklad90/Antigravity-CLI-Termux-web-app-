@@ -1,0 +1,6 @@
+{
+  "name": "Antigravity Mobile",
+  "description": "Mobile-first chatbot interface for Antigravity CLI on Termux with streaming responses, thinking disclosure, voice dictation, read-aloud audio, search grounding, and local Termux bridge support.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
