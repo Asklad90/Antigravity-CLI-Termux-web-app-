@@ -27,7 +27,11 @@ import {
   saveTheme,
   type ThinkingOrbPresetId,
 } from "./lib/storage";
-import { streamTermuxChat, testTermuxBridge } from "./lib/termuxBridge";
+import {
+  deleteTermuxSession,
+  streamTermuxChat,
+  testTermuxBridge,
+} from "./lib/termuxBridge";
 import {
   resolveRunningSteps,
   upsertThinkingStep,
@@ -188,8 +192,8 @@ export default function App() {
   // Last composer routing metadata (used for regenerate / edit / starter prompts)
   const [lastMeta, setLastMeta] = useState<LastSubmissionMeta>({
     mode: "Build",
-    modelId: "fable-5",
-    modelName: "Fable 5",
+    modelId: "gemini-4-neon",
+    modelName: "Gemini 4 Neon",
     effort: "High",
     autoMode: false,
   });
@@ -272,6 +276,13 @@ export default function App() {
     const result = await testTermuxBridge(cfg);
     setBridgeHealth(result);
     setTestingBridge(false);
+  }, []);
+
+  // Auto-check Termux backend connectivity on startup
+  useEffect(() => {
+    void handleTestBridge(bridgeConfig);
+    // Run once on initial mount with saved config
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const updateAssistantMessage = useCallback(
@@ -766,6 +777,7 @@ export default function App() {
         onDeleteSession={(id) => {
           setSessions((prev) => prev.filter((s) => s.id !== id));
           if (activeSessionId === id) setActiveSessionId(null);
+          void deleteTermuxSession(bridgeConfig, id);
         }}
         onExportSession={handleExportSession}
         onOpenBridge={() => setBridgeSheetOpen(true)}

@@ -676,6 +676,139 @@ export async function readTermuxFile(
   return response.json();
 }
 
+export async function deleteTermuxSession(
+  config: TermuxBridgeConfig,
+  sessionId: string
+): Promise<void> {
+  if (!config.url.trim() || !sessionId.trim()) return;
+  try {
+    const endpoint = buildUrl(
+      toHttpBaseUrl(config.url),
+      `/sessions/${encodeURIComponent(sessionId)}`
+    );
+    await fetch(endpoint, {
+      method: "DELETE",
+      headers: authHeaders(config.token, false),
+    });
+  } catch {
+    // Best-effort cleanup
+  }
+}
+
+export interface RemoteControlStatusResponse {
+  ok: boolean;
+  server: {
+    pid: number;
+    uptimeSeconds: number;
+    port: number;
+    host: string;
+    projectRoot: string;
+    lanUrls: string[];
+    user: string;
+    sshdAvailable: boolean;
+    wakeLockAvailable: boolean;
+    openUrlAvailable: boolean;
+  };
+  agy: {
+    available: boolean;
+    binary?: string;
+    displayCmd: string;
+  };
+  remoteControl: {
+    running: boolean;
+    output: string;
+  };
+  launchers: {
+    widgetWebPath: string;
+    widgetWebInstalled: boolean;
+    widgetAgyPath: string;
+    widgetAgyInstalled: boolean;
+    bootScriptPath: string;
+    bootScriptInstalled: boolean;
+  };
+  remoteCommands: {
+    termuxStart: string;
+    sshStartServer: string;
+    sshStartAgy: string;
+  };
+}
+
+export async function getTermuxControlStatus(
+  config: TermuxBridgeConfig
+): Promise<RemoteControlStatusResponse> {
+  const endpoint = buildUrl(toHttpBaseUrl(config.url), "/control/status");
+  const response = await fetch(endpoint, {
+    method: "GET",
+    headers: authHeaders(config.token, false),
+  });
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.error || `Failed to load control status (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function triggerAgyRemoteControl(
+  config: TermuxBridgeConfig,
+  action: "start" | "status" | "stop",
+  name?: string
+): Promise<{
+  ok: boolean;
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  running?: boolean;
+  url?: string;
+}> {
+  const endpoint = buildUrl(toHttpBaseUrl(config.url), "/control/agy-remote");
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: authHeaders(config.token, true),
+    body: JSON.stringify({
+      action,
+      name: name?.trim() || undefined,
+      cliCmd: config.cliCmd || "agy",
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok && data.ok !== false) {
+    throw new Error(data.error || `Remote control action failed (${response.status})`);
+  }
+  return data;
+}
+
+export async function installTermuxLaunchersRemote(
+  config: TermuxBridgeConfig
+): Promise<{ ok: boolean; installed: Array<{ label: string; path: string }> }> {
+  const endpoint = buildUrl(toHttpBaseUrl(config.url), "/control/install-launchers");
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: authHeaders(config.token, true),
+    body: JSON.stringify({}),
+  });
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.error || `Could not install launchers (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function restartTermuxBridgeServer(
+  config: TermuxBridgeConfig
+): Promise<{ ok: boolean; message: string }> {
+  const endpoint = buildUrl(toHttpBaseUrl(config.url), "/control/restart-server");
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: authHeaders(config.token, true),
+    body: JSON.stringify({}),
+  });
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.error || `Could not restart server (${response.status})`);
+  }
+  return response.json();
+}
+
 export function stripMarkdownForSpeech(markdown: string): string {
   return markdown
     .replace(/```[\s\S]*?```/g, " code snippet ")

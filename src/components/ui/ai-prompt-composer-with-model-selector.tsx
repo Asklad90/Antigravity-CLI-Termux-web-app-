@@ -129,52 +129,52 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 const INITIAL_MODELS: ModelOption[] = [
   {
-    id: 'kimi-k3',
-    name: 'Kimi K3',
+    id: 'gemini-4-neon',
+    name: 'Gemini 4 Neon',
+    effort: 'High',
+    provider: 'spark',
+    isFav: true,
+    efforts: ['Low', 'Medium', 'High', 'Max'],
+  },
+  {
+    id: 'gemini-4-carbon',
+    name: 'Gemini 4 Carbon',
+    effort: 'Medium',
+    provider: 'spark',
+    isFav: true,
+    efforts: ['Low', 'Medium', 'High'],
+  },
+  {
+    id: 'gemini-4-hydrogen',
+    name: 'Gemini 4 Hydrogen',
+    effort: 'High',
+    provider: 'spark',
+    isFav: false,
+    efforts: ['Low', 'Medium', 'High', 'Max'],
+  },
+  {
+    id: 'orchestrator',
+    name: 'Orchestrator',
+    effort: 'High',
+    provider: 'openai',
+    isFav: false,
+    efforts: ['Low', 'Medium', 'High'],
+  },
+  {
+    id: 'claude-sonnet-5-5',
+    name: 'Claude Sonnet 5.5',
+    effort: 'High',
+    provider: 'kimi',
+    isFav: true,
+    efforts: ['Low', 'Medium', 'High'],
+  },
+  {
+    id: 'claude-opus-5-5',
+    name: 'Claude Opus 5.5',
     effort: 'High',
     provider: 'kimi',
     isFav: false,
-    efforts: ['Low', 'Medium', 'High', 'Max'],
-  },
-  {
-    id: 'gpt-56-terra',
-    name: 'GPT-5.6 Terra',
-    effort: 'Medium',
-    provider: 'openai',
-    isFav: false,
-    efforts: ['Low', 'Medium', 'High', 'Max'],
-  },
-  {
-    id: 'gpt-56-sol',
-    name: 'GPT-5.6 Sol',
-    effort: 'Medium',
-    provider: 'openai',
-    isFav: false,
-    efforts: ['Low', 'Medium', 'High', 'Max'],
-  },
-  {
-    id: 'sonnet-5',
-    name: 'Sonnet 5',
-    effort: 'High',
-    provider: 'spark',
-    isFav: true,
-    efforts: ['Low', 'Medium', 'High', 'Max'],
-  },
-  {
-    id: 'opus-48',
-    name: 'Opus 4.8',
-    effort: 'High',
-    provider: 'spark',
-    isFav: false,
-    efforts: ['Low', 'Medium', 'High', 'Max'],
-  },
-  {
-    id: 'fable-5',
-    name: 'Fable 5',
-    effort: 'High',
-    provider: 'spark',
-    isFav: true,
-    efforts: ['Medium', 'High', 'Max'],
+    efforts: ['Low', 'Medium', 'High'],
   },
 ];
 
@@ -326,7 +326,7 @@ export default function AIComposer({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [modelFilterTab, setModelFilterTab] = useState<ModelFilterTab>('fav');
   const [models, setModels] = useState<ModelOption[]>(INITIAL_MODELS);
-  const [activeModelId, setActiveModelId] = useState<string>('fable-5');
+  const [activeModelId, setActiveModelId] = useState<string>('gemini-4-neon');
   const [hoveredModelId, setHoveredModelId] = useState<string | null>(null);
   const [modelMenuPointerReady, setModelMenuPointerReady] = useState<boolean>(false);
   const [autoPillHovered, setAutoPillHovered] = useState<boolean>(false);
@@ -377,12 +377,14 @@ export default function AIComposer({
       if (savedFavs) {
         const parsed: unknown = JSON.parse(savedFavs);
         if (Array.isArray(parsed)) {
-          setModels((prev) =>
-            prev.map((m) => ({
+          setModels((prev) => {
+            const hasAnyMatch = prev.some((m) => parsed.includes(m.id));
+            if (!hasAnyMatch) return prev;
+            return prev.map((m) => ({
               ...m,
               isFav: parsed.includes(m.id),
-            }))
-          );
+            }));
+          });
         }
       }
     } catch {
@@ -460,7 +462,7 @@ export default function AIComposer({
   }, [mode]);
 
   const activeModel = useMemo(
-    () => models.find((m) => m.id === activeModelId) || models[5],
+    () => models.find((m) => m.id === activeModelId) || models[0],
     [models, activeModelId]
   );
 
@@ -796,7 +798,7 @@ export default function AIComposer({
     setModeMenuOpen(false);
     setAutoMode(false);
     setModelMenuOpen(false);
-    setActiveModelId('fable-5');
+    setActiveModelId('gemini-4-neon');
     setHoveredModelId(null);
     setSearchQuery('');
     setSearchRevealed(false);
@@ -817,11 +819,11 @@ export default function AIComposer({
       setMode('Build');
       setModelMenuOpen(true);
       setModelFilterTab('all');
-      setHoveredModelId('fable-5');
+      setHoveredModelId('gemini-4-neon');
       setSearchRevealed(true);
     }, 3800);
-    schedule(() => setHoveredModelId('opus-48'), 4700);
-    schedule(() => setHoveredModelId('gpt-56-sol'), 5300);
+    schedule(() => setHoveredModelId('claude-opus-5-5'), 4700);
+    schedule(() => setHoveredModelId('orchestrator'), 5300);
     schedule(() => setAutoMode(true), 6200);
     schedule(() => {
       setModelMenuOpen(false);

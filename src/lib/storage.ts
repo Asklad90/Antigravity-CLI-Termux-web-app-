@@ -4,15 +4,25 @@ const SESSIONS_KEY = "antigravity_mobile_sessions_v1";
 const BRIDGE_KEY = "antigravity_mobile_bridge_v2";
 const THEME_KEY = "antigravity_mobile_theme_v1";
 
+function getDefaultBridgeUrl(): string {
+  if (typeof window !== "undefined" && window.location) {
+    const { protocol, port, origin } = window.location;
+    if ((protocol === "http:" || protocol === "https:") && port === "8787") {
+      return origin;
+    }
+  }
+  return "http://127.0.0.1:8787";
+}
+
 export const DEFAULT_BRIDGE_CONFIG: TermuxBridgeConfig = {
-  url: "http://127.0.0.1:8787",
+  url: getDefaultBridgeUrl(),
   chatPath: "/chat",
   healthPath: "/health",
   execPath: "/exec",
   filesPath: "/files",
   token: "",
   cwd: "",
-  cliCmd: "antigravity",
+  cliCmd: "agy",
 };
 
 export function loadSessions(): ChatSession[] {

@@ -4,11 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview",
+    "dev": "node ./node_modules/vite/bin/vite.js --port=3000 --host=0.0.0.0",
+    "server": "node server/index.ts",
+    "server:dev": "node --watch server/index.ts",
+    "start": "node server/index.ts",
+    "build": "node ./node_modules/vite/bin/vite.js build",
+    "build:start": "node ./node_modules/vite/bin/vite.js build && node server/index.ts",
+    "preview": "node ./node_modules/vite/bin/vite.js preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "node ./node_modules/typescript/bin/tsc --noEmit"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
@@ -29,7 +33,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
