@@ -18,6 +18,7 @@ import type {
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ThinkingPanel } from "./ThinkingPanel";
 import { stripMarkdownForSpeech } from "../lib/termuxBridge";
+import type { ThinkingOrbPresetId } from "../lib/storage";
 
 interface MessageItemProps {
   message: ChatMessage;
@@ -25,6 +26,7 @@ interface MessageItemProps {
   isGenerating: boolean;
   bridgeConfig: TermuxBridgeConfig;
   bridgeConnected: boolean;
+  orbPresetId: ThinkingOrbPresetId;
   onCopyText: (text: string) => void;
   onRegenerate: (messageId: string) => void;
   onModify: (messageId: string, modifier: ResponseModifier) => void;
@@ -45,6 +47,7 @@ export function MessageItem({
   isGenerating,
   bridgeConfig,
   bridgeConnected,
+  orbPresetId,
   onCopyText,
   onRegenerate,
   onModify,
@@ -205,6 +208,7 @@ export function MessageItem({
           endedAt={message.thinkingEndedAt}
           isStreaming={message.isStreaming}
           hasAnswerText={hasAnswerText}
+          orbPresetId={orbPresetId}
         />
 
         {message.error ? (

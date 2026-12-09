@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, ChevronRight, X } from "lucide-react";
 import type { ThinkingStep } from "../types";
 import { formatElapsedDuration } from "../lib/thinkingSteps";
+import { getOrbPreset, type ThinkingOrbPresetId } from "../lib/storage";
+import { ThinkingOrb, type OrbLook } from "./ui/thinking-orbs";
 
 interface ThinkingPanelProps {
   steps?: ThinkingStep[];
@@ -11,6 +13,7 @@ interface ThinkingPanelProps {
   endedAt?: number;
   isStreaming?: boolean;
   hasAnswerText: boolean;
+  orbPresetId?: ThinkingOrbPresetId;
 }
 
 export function ThinkingPanel({
@@ -20,6 +23,7 @@ export function ThinkingPanel({
   endedAt,
   isStreaming = false,
   hasAnswerText,
+  orbPresetId = "reasoning-twins",
 }: ThinkingPanelProps) {
   const isThinkingActive = Boolean(isStreaming && !hasAnswerText);
   const hasThoughtText = Boolean(thought && thought.trim().length > 0);
@@ -67,6 +71,7 @@ export function ThinkingPanel({
   const durationLabel = formatElapsedDuration(elapsedMs);
 
   const canToggle = hasExpandableDetails;
+  const orb = getOrbPreset(orbPresetId);
 
   return (
     <div className="mb-1.5 select-none">
@@ -77,13 +82,31 @@ export function ThinkingPanel({
           if (canToggle) setExpanded((prev) => !prev);
         }}
         aria-expanded={canToggle ? expanded : undefined}
-        className={`min-h-[28px] py-0.5 px-1.5 -ml-1.5 rounded-lg inline-flex items-center gap-1.5 text-xs leading-5 text-[#6B7280] dark:text-[#8E95A2] transition-colors ${
+        className={`min-h-[28px] py-0.5 px-1.5 -ml-1.5 rounded-lg inline-flex items-center gap-2 text-xs leading-5 text-[#6B7280] dark:text-[#8E95A2] transition-colors ${
           canToggle
             ? "hover:text-[#374151] dark:hover:text-[#C5CBD3] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] cursor-pointer"
             : "cursor-default"
         }`}
       >
-        <span className={`font-medium ${isThinkingActive ? "animate-pulse" : ""}`}>
+        <span
+          aria-hidden="true"
+          className={`inline-flex items-center justify-center shrink-0 ${
+            isThinkingActive
+              ? "text-[#111318] dark:text-[#E8EAED]"
+              : "text-[#6B7280] dark:text-[#8E95A2] opacity-80"
+          }`}
+        >
+          <ThinkingOrb
+            {...({
+              state: orb.state,
+              variant: orb.variant,
+            } as OrbLook)}
+            size={16}
+            paused={!isThinkingActive}
+          />
+        </span>
+
+        <span className="font-medium">
           {isThinkingActive ? "Thinking..." : "Thought"}
         </span>
 

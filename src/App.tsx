@@ -920,6 +920,7 @@ export default function App() {
                     isGenerating={isGenerating}
                     bridgeConfig={bridgeConfig}
                     bridgeConnected={bridgeConnected}
+                    orbPresetId={orbPresetId}
                     onCopyText={handleCopyText}
                     onRegenerate={handleRegenerate}
                     onModify={handleModify}
