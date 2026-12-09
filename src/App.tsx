@@ -32,6 +32,7 @@ import {
   streamTermuxChat,
   testTermuxBridge,
 } from "./lib/termuxBridge";
+import { isNativeAndroidApp } from "./lib/androidBridge";
 import {
   resolveRunningSteps,
   upsertThinkingStep,
@@ -278,9 +279,29 @@ export default function App() {
     setTestingBridge(false);
   }, []);
 
-  // Auto-check Termux backend connectivity on startup
+  // Auto-check Termux backend connectivity on startup (with retries inside Android APK while Termux wakes)
   useEffect(() => {
-    void handleTestBridge(bridgeConfig);
+    let cancelled = false;
+    const runChecks = async () => {
+      setTestingBridge(true);
+      let result = await testTermuxBridge(bridgeConfig);
+      if (!cancelled) setBridgeHealth(result);
+
+      if (!result.ok && isNativeAndroidApp()) {
+        for (const delayMs of [1500, 2500]) {
+          if (cancelled) break;
+          await new Promise((r) => window.setTimeout(r, delayMs));
+          result = await testTermuxBridge(bridgeConfig);
+          if (!cancelled) setBridgeHealth(result);
+          if (result.ok) break;
+        }
+      }
+      if (!cancelled) setTestingBridge(false);
+    };
+    void runChecks();
+    return () => {
+      cancelled = true;
+    };
     // Run once on initial mount with saved config
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

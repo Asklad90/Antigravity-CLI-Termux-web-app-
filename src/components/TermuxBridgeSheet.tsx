@@ -23,6 +23,12 @@ import {
   triggerAgyRemoteControl,
   type RemoteControlStatusResponse,
 } from "../lib/termuxBridge";
+import {
+  isNativeAndroidApp,
+  openTermuxNative,
+  startAgyRemoteNative,
+  startTermuxBridgeNative,
+} from "../lib/androidBridge";
 
 interface TermuxBridgeSheetProps {
   open: boolean;
@@ -116,6 +122,8 @@ export function TermuxBridgeSheet({
   const [agyRemoteUrl, setAgyRemoteUrl] = useState<string | null>(null);
   const [installingLaunchers, setInstallingLaunchers] = useState(false);
   const [restartingServer, setRestartingServer] = useState(false);
+  const [nativeNotice, setNativeNotice] = useState<string | null>(null);
+  const isAndroidApk = isNativeAndroidApp();
 
   const refreshControlStatus = useCallback(
     async (cfg: TermuxBridgeConfig) => {
@@ -242,6 +250,27 @@ export function TermuxBridgeSheet({
         err instanceof Error ? err.message : "Failed to restart server."
       );
       setRestartingServer(false);
+    }
+  };
+
+  const handleNativeStartServer = () => {
+    const res = startTermuxBridgeNative();
+    setNativeNotice(res.message);
+    if (res.ok) {
+      window.setTimeout(() => {
+        void onTestConnection(draft);
+        void refreshControlStatus(draft);
+      }, 2200);
+    }
+  };
+
+  const handleNativeStartAgy = () => {
+    const res = startAgyRemoteNative();
+    setNativeNotice(res.message);
+    if (res.ok) {
+      window.setTimeout(() => {
+        void refreshControlStatus(draft);
+      }, 2500);
     }
   };
 
@@ -499,6 +528,50 @@ export function TermuxBridgeSheet({
                   <span>Refresh</span>
                 </button>
               </div>
+
+              {isAndroidApk && (
+                <div className="p-3.5 rounded-2xl bg-[#1A73E8]/[0.07] dark:bg-[#4C8DF6]/[0.1] border border-[#1A73E8]/25 dark:border-[#4C8DF6]/25 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-[#1A73E8] dark:text-[#7CACF8] shrink-0" />
+                    <span className="text-xs font-semibold text-[#111318] dark:text-[#E8EAED]">
+                      Android APK → Termux Direct Wake
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#4A4E54] dark:text-[#B0B6C0] leading-relaxed">
+                    Launch the bridge server or <code className="font-mono">agy</code> directly in Termux without leaving the app.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleNativeStartServer}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#1A73E8] dark:bg-[#4C8DF6] text-white dark:text-[#0B0D11] text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                      <span>Start Termux Server</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNativeStartAgy}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-[#1A1A1A] border border-black/[0.08] dark:border-white/[0.1] text-xs font-medium text-[#111318] dark:text-[#E8EAED] inline-flex items-center gap-1.5 hover:bg-[#ECEFF4] dark:hover:bg-[#242424] cursor-pointer"
+                    >
+                      <Radio className="w-3.5 h-3.5" />
+                      <span>Start agy Remote</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openTermuxNative()}
+                      className="min-h-[38px] px-3 rounded-xl text-xs font-medium text-[#1A73E8] dark:text-[#7CACF8] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer"
+                    >
+                      Open Termux
+                    </button>
+                  </div>
+                  {nativeNotice && (
+                    <p className="text-xs text-[#3C4043] dark:text-[#C4C7C5]">
+                      {nativeNotice}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {controlError && (
                 <div className="p-3.5 rounded-2xl bg-rose-500/[0.08] border border-rose-500/25 text-xs text-rose-700 dark:text-rose-300 space-y-2">
