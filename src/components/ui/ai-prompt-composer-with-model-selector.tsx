@@ -129,20 +129,20 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 const INITIAL_MODELS: ModelOption[] = [
   {
-    id: 'gemini-4-neon',
-    name: 'Gemini 4 Neon',
-    effort: 'High',
-    provider: 'spark',
-    isFav: true,
-    efforts: ['Low', 'Medium', 'High', 'Max'],
-  },
-  {
     id: 'gemini-4-carbon',
     name: 'Gemini 4 Carbon',
     effort: 'Medium',
     provider: 'spark',
     isFav: true,
     efforts: ['Low', 'Medium', 'High'],
+  },
+  {
+    id: 'gemini-4-neon',
+    name: 'Gemini 4 Neon',
+    effort: 'Medium',
+    provider: 'spark',
+    isFav: true,
+    efforts: ['Low', 'Medium', 'High', 'Max'],
   },
   {
     id: 'gemini-4-hydrogen',
@@ -326,7 +326,7 @@ export default function AIComposer({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [modelFilterTab, setModelFilterTab] = useState<ModelFilterTab>('fav');
   const [models, setModels] = useState<ModelOption[]>(INITIAL_MODELS);
-  const [activeModelId, setActiveModelId] = useState<string>('gemini-4-neon');
+  const [activeModelId, setActiveModelId] = useState<string>('gemini-4-carbon');
   const [hoveredModelId, setHoveredModelId] = useState<string | null>(null);
   const [modelMenuPointerReady, setModelMenuPointerReady] = useState<boolean>(false);
   const [autoPillHovered, setAutoPillHovered] = useState<boolean>(false);

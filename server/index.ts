@@ -9,10 +9,11 @@ import {
   loadServerConfig,
   resolveAgyBinary,
 } from "./config.ts";
-import { getAvailableModels } from "./models.ts";
+import { getAvailableModels, warmModelsCache } from "./models.ts";
 import { SessionStore } from "./sessions.ts";
 import { cleanupOldUploads } from "./attachments.ts";
 import { runAgyChatTurn, type ChatRequestBody } from "./agyRunner.ts";
+import { AgyWorkerPool } from "./workerPool.ts";
 import {
   getControlStatus,
   installTermuxLaunchers,
@@ -29,6 +30,32 @@ const distDir = path.join(projectRoot, "dist");
 
 const config = loadServerConfig();
 const sessions = new SessionStore(config.sessionsFile);
+const workerPool = new AgyWorkerPool();
+
+// Warm model list + one standby agy worker in the background on startup
+const DEFAULT_STANDBY_MODEL =
+  (process.env.DEFAULT_MODEL || "gemini-4-carbon-medium").trim();
+
+function prewarmDefaults(): void {
+  warmModelsCache(config.defaultCliCmd);
+  const { binary } = resolveAgyBinary(config.defaultCliCmd);
+  if (binary) {
+    workerPool.prewarmStandby({
+      binary,
+      model: DEFAULT_STANDBY_MODEL,
+      agyMode: "auto",
+      cwd: config.defaultCwd,
+      dangerouslySkipPermissions: config.dangerouslySkipPermissions,
+    });
+  }
+}
+
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.on(sig, () => {
+    workerPool.shutdown();
+    process.exit(0);
+  });
+}
 
 // Cleanup stale attachment uploads on startup & periodically
 cleanupOldUploads(config.uploadsDir);
@@ -100,6 +127,7 @@ app.get("/health", requireAuth, async (req: Request, res: Response) => {
     cliPath: binary || undefined,
     cliAvailable: Boolean(binary),
     activeSessions: sessions.size(),
+    workerPool: workerPool.stats(),
     authRequired: Boolean(config.token),
     serverTime: new Date().toISOString(),
   });
@@ -160,6 +188,7 @@ app.post("/chat", requireAuth, async (req: Request, res: Response) => {
       body,
       config,
       sessions,
+      workerPool,
       emitter,
       signal: abortController.signal,
     });
@@ -374,6 +403,7 @@ app.get("/sessions", requireAuth, (_req: Request, res: Response) => {
 
 app.delete("/sessions/:id", requireAuth, (req: Request, res: Response) => {
   const deleted = sessions.delete(req.params.id);
+  workerPool.evictSession(req.params.id);
   res.json({ ok: true, deleted });
 });
 
@@ -457,5 +487,7 @@ app.listen(config.port, config.host, () => {
   console.log(`  Workdir:  ${config.defaultCwd}`);
   console.log(`  Auth:     ${config.token ? "Bearer token enabled" : "Open (local)"}`);
   console.log(`  Web UI:   ${servingUi ? "Serving built dist/ on same port" : "API only (run npm run build to serve UI)"}`);
+  console.log(`  Prewarm:  ${DEFAULT_STANDBY_MODEL} standby worker starting...`);
   console.log("");
+  prewarmDefaults();
 });

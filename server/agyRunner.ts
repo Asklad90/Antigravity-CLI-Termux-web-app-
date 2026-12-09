@@ -1,9 +1,9 @@
-import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import type { ServerConfig } from "./config.ts";
 import { expandHomePath, resolveAgyBinary } from "./config.ts";
-import { resolveModelSlug } from "./models.ts";
+import { resolveModelSlugSync } from "./models.ts";
 import type { SessionStore } from "./sessions.ts";
+import type { AgyWorkerPool } from "./workerPool.ts";
 import {
   formatAttachmentsForPrompt,
   materializeAttachments,
@@ -91,7 +91,6 @@ function extractUrlsAsSources(
   const sources: Array<{ title: string; uri: string }> = [];
   const seen = new Set<string>();
 
-  // Markdown links first: [Title](https://...)
   const mdRegex = /\[([^\]]{1,120})\]\((https?:\/\/[^\s)]+)\)/g;
   let match: RegExpExecArray | null;
   while ((match = mdRegex.exec(text)) !== null) {
@@ -103,7 +102,6 @@ function extractUrlsAsSources(
     }
   }
 
-  // Fallback bare URLs
   if (sources.length === 0) {
     const bareRegex = /\bhttps?:\/\/[^\s"'<>)\]]+/g;
     while ((match = bareRegex.exec(text)) !== null) {
@@ -178,7 +176,6 @@ function buildStepPayload(stepUpdate: Record<string, unknown>): {
   if (queryArg) payload.query = queryArg;
   if (urlArg) payload.url = urlArg;
 
-  // Use concise toolSummary if provided for non-standard tools
   if (!pathArg && !commandArg && !queryArg && !urlArg && summaryArg) {
     payload.target = summaryArg;
   }
@@ -186,7 +183,6 @@ function buildStepPayload(stepUpdate: Record<string, unknown>): {
   let sources: Array<{ title: string; uri: string }> | undefined;
 
   if (status !== "running" && output) {
-    // Parse exit code from run_command output
     const exitMatch = output.match(/Command exited with code (\d+)/i);
     if (exitMatch) {
       const code = Number(exitMatch[1]);
@@ -196,13 +192,11 @@ function buildStepPayload(stepUpdate: Record<string, unknown>): {
       }
     }
 
-    // Parse line counts from read_file / view_file output
     const linesMatch = output.match(/Showing lines \d+-(\d+) of (\d+)/i);
     if (linesMatch) {
       payload.lines = Number(linesMatch[2]);
     }
 
-    // Extract sources from web search / URL read tools
     const lowerTool = rawToolName.toLowerCase();
     if (
       lowerTool.includes("search_web") ||
@@ -228,22 +222,23 @@ function buildPrompt(params: {
   const rawPrompt = (body.prompt || "").trim();
   const modifier = (body.modifier || "").trim().toLowerCase();
 
-  // Modifier turn on an existing conversation
   if (modifier && MODIFIER_PROMPTS[modifier] && isContinuing) {
     return `${MODIFIER_PROMPTS[modifier]}${attachmentsText}`;
   }
 
-  // Standard follow-up turn in an existing conversation
   if (isContinuing) {
     const core = rawPrompt || "Please analyze the attached file(s).";
     return `${core}${attachmentsText}`;
   }
 
-  // Fresh conversation: include lightweight framing, optional profile, and prior history if branching/recovering
   const sections: string[] = [];
   const contextLines: string[] = [];
 
-  if (body.profile && body.profile !== "antigravity-default" && body.systemInstruction) {
+  if (
+    body.profile &&
+    body.profile !== "antigravity-default" &&
+    body.systemInstruction
+  ) {
     contextLines.push(`Profile (${body.profile}): ${body.systemInstruction.trim()}`);
   }
 
@@ -270,7 +265,6 @@ function buildPrompt(params: {
     sections.push(`[Session context]\n${contextLines.join("\n")}`);
   }
 
-  // If the frontend sent prior history (e.g. after Retry/Edit or server restart), include it concisely
   const messages = Array.isArray(body.messages) ? body.messages : [];
   if (modifier && MODIFIER_PROMPTS[modifier] && messages.length > 0) {
     const recent = messages.slice(-8);
@@ -302,10 +296,11 @@ export async function runAgyChatTurn(params: {
   body: ChatRequestBody;
   config: ServerConfig;
   sessions: SessionStore;
+  workerPool: AgyWorkerPool;
   emitter: SseEmitter;
   signal: AbortSignal;
 }): Promise<void> {
-  const { body, config, sessions, emitter, signal } = params;
+  const { body, config, sessions, workerPool, emitter, signal } = params;
   const sessionId = (body.sessionId || `sess_${Date.now()}`).trim();
   const { binary, displayCmd } = resolveAgyBinary(body.cliCmd);
 
@@ -318,7 +313,8 @@ export async function runAgyChatTurn(params: {
   }
 
   const resolvedCwd = expandHomePath(body.cwd, config.defaultCwd);
-  const resolvedModel = await resolveModelSlug({
+  // Instant (<1ms) resolution from pre-seeded/background-refreshed cache
+  const resolvedModel = resolveModelSlugSync({
     modelId: body.modelId,
     modelName: body.modelName,
     effort: body.effort,
@@ -327,7 +323,9 @@ export async function runAgyChatTurn(params: {
     cliCmd: body.cliCmd,
   });
 
-  // Determine whether to resume an existing Antigravity conversation
+  const agyMode: "plan" | "auto" | undefined =
+    body.mode === "Plan" ? "plan" : body.mode === "Build" ? "auto" : undefined;
+
   const existingSession = sessions.get(sessionId);
   const incomingCount = Array.isArray(body.messages) ? body.messages.length : 1;
   const isModifier = Boolean(body.modifier);
@@ -338,7 +336,6 @@ export async function runAgyChatTurn(params: {
       path.resolve(existingSession.cwd) === path.resolve(resolvedCwd)
   );
 
-  // Materialize any attachments
   const materialized = materializeAttachments(
     config.uploadsDir,
     sessionId,
@@ -346,308 +343,242 @@ export async function runAgyChatTurn(params: {
   );
   const attachmentsText = formatAttachmentsForPrompt(materialized);
 
-  const executeAttempt = async (resumeConversationId?: string): Promise<{
-    staleConversationError: boolean;
-    streamedAnyContent: boolean;
-  }> => {
+  const runOnPool = async (
+    resumeConversationId: string | undefined,
+    forceFresh: boolean
+  ): Promise<{ staleConversationError: boolean }> => {
+    const { worker, wasWarm } = workerPool.acquire({
+      sessionId,
+      spec: {
+        binary,
+        model: resolvedModel,
+        agyMode,
+        cwd: resolvedCwd,
+        dangerouslySkipPermissions: config.dangerouslySkipPermissions,
+      },
+      resumeConversationId,
+      forceFresh,
+    });
+
+    const isContinuing = Boolean(resumeConversationId);
     const prompt = buildPrompt({
       body,
-      isContinuing: Boolean(resumeConversationId),
+      isContinuing,
       attachmentsText,
     });
 
-    const args: string[] = [
-      "-p",
-      prompt,
-      "--output-format",
-      "stream-json",
-    ];
-
-    if (resumeConversationId) {
-      args.push("--conversation", resumeConversationId);
-    }
-    if (resolvedModel) {
-      args.push("--model", resolvedModel);
-    }
-    if (body.mode === "Plan") {
-      args.push("--mode", "plan");
-    } else if (body.mode === "Build") {
-      args.push("--mode", "auto");
-    }
-    if (config.dangerouslySkipPermissions) {
-      args.push("--dangerously-skip-permissions");
+    // Show immediate progress step if starting a cold worker so UI feels alive right away
+    let showedBootStep = false;
+    if (!wasWarm && !worker.ready) {
+      showedBootStep = true;
+      emitter.send("step", {
+        id: "agy_boot",
+        label: `Starting ${displayCmd}...`,
+        status: "running",
+      });
     }
 
-    return new Promise((resolve) => {
-      let child: ChildProcess;
-      try {
-        child = spawn(binary, args, {
-          cwd: resolvedCwd,
-          stdio: ["ignore", "pipe", "pipe"],
-          env: {
-            ...process.env,
-            NO_COLOR: "1",
+    let streamedText = false;
+    let streamedAnyContent = false;
+    let emittedDone = false;
+    let capturedConversationId = resumeConversationId || worker.conversationId || "";
+    const collectedSources: Array<{ title: string; uri: string }> = [];
+    let staleConversationError = false;
+
+    const keepalive = setInterval(() => {
+      if (!emitter.isClosed()) {
+        emitter.comment("keepalive");
+      }
+    }, 15_000);
+
+    try {
+      await worker.runTurn(
+        prompt,
+        {
+          onInit: ({ conversationId, model }) => {
+            if (conversationId) capturedConversationId = conversationId;
+            if (showedBootStep) {
+              showedBootStep = false;
+              emitter.send("step", {
+                id: "agy_boot",
+                label: `${displayCmd} ready`,
+                status: "done",
+              });
+            }
+            const modeLabel = body.mode || "Build";
+            emitter.send("status", {
+              text: `${modeLabel} · ${model || resolvedModel || "default"}`,
+            });
           },
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        emitter.send("error", { message: `Failed to start ${displayCmd}: ${msg}` });
-        emitter.send("done", {});
-        resolve({ staleConversationError: false, streamedAnyContent: false });
-        return;
-      }
+          onEvent: (parsed) => {
+            if (emitter.isClosed()) return;
+            const eventType = asString(parsed.event) || "";
 
-      let stdoutBuffer = "";
-      let stderrBuffer = "";
-      let streamedText = false;
-      let streamedAnyContent = false;
-      let emittedDone = false;
-      let capturedConversationId = resumeConversationId || "";
-      let collectedSources: Array<{ title: string; uri: string }> = [];
-      let staleConversationError = false;
-      let killedByAbort = false;
+            if (eventType === "step_update") {
+              const su =
+                (parsed.step_update as Record<string, unknown> | undefined) || {};
+              const convId = asString(su.conversation_id);
+              if (convId) capturedConversationId = convId;
 
-      const keepalive = setInterval(() => {
-        if (!emitter.isClosed()) {
-          emitter.comment("keepalive");
-        }
-      }, 15_000);
+              const stepType = (asString(su.step_type) || "").toLowerCase();
 
-      const handleAbort = () => {
-        killedByAbort = true;
-        if (!child.killed) {
-          child.kill("SIGTERM");
-          setTimeout(() => {
-            if (child.exitCode === null && !child.killed) {
-              child.kill("SIGKILL");
-            }
-          }, 2000).unref();
-        }
-      };
-
-      if (signal.aborted) {
-        handleAbort();
-      } else {
-        signal.addEventListener("abort", handleAbort, { once: true });
-      }
-
-      const processLine = (line: string) => {
-        const trimmed = line.trim();
-        if (!trimmed || emitter.isClosed()) return;
-
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(trimmed) as Record<string, unknown>;
-        } catch {
-          return;
-        }
-
-        const eventType = asString(parsed.event) || "";
-
-        if (eventType === "init") {
-          const convId = asString(parsed.conversation_id);
-          if (convId) {
-            capturedConversationId = convId;
-          }
-          const initObj = (parsed.init as Record<string, unknown> | undefined) || {};
-          const actualModel = asString(initObj.model) || resolvedModel || "default";
-          const modeLabel = body.mode || "Build";
-          emitter.send("status", { text: `${modeLabel} · ${actualModel}` });
-          return;
-        }
-
-        if (eventType === "step_update") {
-          const su =
-            (parsed.step_update as Record<string, unknown> | undefined) || {};
-          const convId = asString(su.conversation_id);
-          if (convId) capturedConversationId = convId;
-
-          const stepType = (asString(su.step_type) || "").toLowerCase();
-
-          if (stepType === "tool") {
-            streamedAnyContent = true;
-            const { step, sources } = buildStepPayload(su);
-            emitter.send("step", step);
-            if (sources && sources.length > 0) {
-              const existingUris = new Set(collectedSources.map((s) => s.uri));
-              for (const src of sources) {
-                if (!existingUris.has(src.uri)) {
-                  existingUris.add(src.uri);
-                  collectedSources.push(src);
+              if (stepType === "tool") {
+                streamedAnyContent = true;
+                const { step, sources } = buildStepPayload(su);
+                emitter.send("step", step);
+                if (sources && sources.length > 0) {
+                  const existingUris = new Set(collectedSources.map((s) => s.uri));
+                  for (const src of sources) {
+                    if (!existingUris.has(src.uri)) {
+                      existingUris.add(src.uri);
+                      collectedSources.push(src);
+                    }
+                  }
+                  emitter.send("sources", { sources: collectedSources });
                 }
+                return;
               }
-              emitter.send("sources", { sources: collectedSources });
+
+              if (stepType === "thinking" || stepType === "thought") {
+                const thoughtChunk =
+                  asString(su.thought_delta) ||
+                  asString(su.thinking_delta) ||
+                  asString(su.text_delta) ||
+                  asString(su.thought);
+                if (thoughtChunk) {
+                  streamedAnyContent = true;
+                  emitter.send("thought", { text: thoughtChunk });
+                }
+                return;
+              }
+
+              if (stepType === "agent_response") {
+                const thoughtChunk =
+                  (typeof su.thought_delta === "string" && su.thought_delta) ||
+                  (typeof su.thinking_delta === "string" && su.thinking_delta) ||
+                  (typeof su.thought === "string" && su.thought) ||
+                  "";
+                if (thoughtChunk) {
+                  streamedAnyContent = true;
+                  emitter.send("thought", { text: thoughtChunk });
+                }
+
+                const textChunk =
+                  typeof su.text_delta === "string" ? su.text_delta : "";
+                if (textChunk) {
+                  streamedText = true;
+                  streamedAnyContent = true;
+                  emitter.send("text", { text: textChunk });
+                }
+                return;
+              }
+              return;
             }
-            return;
-          }
 
-          if (stepType === "thinking" || stepType === "thought") {
-            const thoughtChunk =
-              asString(su.thought_delta) ||
-              asString(su.thinking_delta) ||
-              asString(su.text_delta) ||
-              asString(su.thought);
-            if (thoughtChunk) {
-              streamedAnyContent = true;
-              emitter.send("thought", { text: thoughtChunk });
+            if (eventType === "result") {
+              const resObj =
+                (parsed.result as Record<string, unknown> | undefined) || {};
+              const convId = asString(resObj.conversation_id);
+              if (convId) capturedConversationId = convId;
+
+              const status = (asString(resObj.status) || "").toUpperCase();
+              const errText = asString(resObj.error);
+
+              if (status === "ERROR" || errText) {
+                if (
+                  resumeConversationId &&
+                  !streamedAnyContent &&
+                  errText &&
+                  /conversation|not found|resume|invalid/i.test(errText)
+                ) {
+                  staleConversationError = true;
+                  return;
+                }
+                emitter.send("error", {
+                  message: errText || "Antigravity CLI returned an error.",
+                });
+                emitter.send("done", { conversationId: capturedConversationId });
+                emittedDone = true;
+                return;
+              }
+
+              const finalText =
+                typeof resObj.response === "string" ? resObj.response : "";
+              if (!streamedText && finalText) {
+                streamedText = true;
+                streamedAnyContent = true;
+                emitter.send("text", { text: finalText });
+              }
+
+              if (capturedConversationId) {
+                sessions.upsert(sessionId, {
+                  conversationId: capturedConversationId,
+                  messageCount: incomingCount + 1,
+                  cwd: resolvedCwd,
+                  model: resolvedModel,
+                });
+              }
+
+              emitter.send("done", {
+                conversationId: capturedConversationId,
+                usage: resObj.usage,
+                durationSeconds: resObj.duration_seconds,
+              });
+              emittedDone = true;
             }
-            return;
-          }
-
-          if (stepType === "agent_response") {
-            const thoughtChunk =
-              (typeof su.thought_delta === "string" && su.thought_delta) ||
-              (typeof su.thinking_delta === "string" && su.thinking_delta) ||
-              (typeof su.thought === "string" && su.thought) ||
-              "";
-            if (thoughtChunk) {
-              streamedAnyContent = true;
-              emitter.send("thought", { text: thoughtChunk });
-            }
-
-            const textChunk =
-              typeof su.text_delta === "string" ? su.text_delta : "";
-            if (textChunk) {
-              streamedText = true;
-              streamedAnyContent = true;
-              emitter.send("text", { text: textChunk });
-            }
-            return;
-          }
-
-          return;
-        }
-
-        if (eventType === "result") {
-          const resObj =
-            (parsed.result as Record<string, unknown> | undefined) || {};
-          const convId = asString(resObj.conversation_id);
-          if (convId) capturedConversationId = convId;
-
-          const status = (asString(resObj.status) || "").toUpperCase();
-          const errText = asString(resObj.error);
-
-          if (status === "ERROR" || errText) {
-            // Detect stale conversation ID when resuming so caller can retry cleanly once
+          },
+          onStderrError: (errMsg) => {
             if (
               resumeConversationId &&
               !streamedAnyContent &&
-              errText &&
-              /conversation|not found|resume|invalid/i.test(errText)
+              /conversation|not found|resume|invalid/i.test(errMsg)
             ) {
               staleConversationError = true;
               return;
             }
-            emitter.send("error", {
-              message: errText || "Antigravity CLI returned an error.",
-            });
-            emitter.send("done", { conversationId: capturedConversationId });
-            emittedDone = true;
-            return;
-          }
-
-          // Fallback: if no text_delta chunks arrived, emit final response text
-          const finalText =
-            typeof resObj.response === "string" ? resObj.response : "";
-          if (!streamedText && finalText) {
-            streamedText = true;
-            streamedAnyContent = true;
-            emitter.send("text", { text: finalText });
-          }
-
-          if (capturedConversationId) {
-            sessions.upsert(sessionId, {
-              conversationId: capturedConversationId,
-              messageCount: incomingCount + 1,
-              cwd: resolvedCwd,
-              model: resolvedModel,
-            });
-          }
-
-          emitter.send("done", {
-            conversationId: capturedConversationId,
-            usage: resObj.usage,
-            durationSeconds: resObj.duration_seconds,
-          });
-          emittedDone = true;
-        }
-      };
-
-      child.stdout?.on("data", (chunk: Buffer) => {
-        stdoutBuffer += chunk.toString("utf8");
-        const lines = stdoutBuffer.split(/\r?\n/);
-        stdoutBuffer = lines.pop() || "";
-        for (const line of lines) {
-          processLine(line);
-        }
-      });
-
-      child.stderr?.on("data", (chunk: Buffer) => {
-        stderrBuffer += chunk.toString("utf8");
-        if (stderrBuffer.length > 16_000) {
-          stderrBuffer = stderrBuffer.slice(-16_000);
-        }
-      });
-
-      child.on("error", (err) => {
-        clearInterval(keepalive);
-        signal.removeEventListener("abort", handleAbort);
-        if (!emitter.isClosed() && !emittedDone) {
-          emitter.send("error", {
-            message: `Could not execute ${displayCmd}: ${err.message}`,
-          });
+            if (!emitter.isClosed() && !emittedDone) {
+              emitter.send("error", { message: errMsg });
+              emitter.send("done", { conversationId: capturedConversationId });
+              emittedDone = true;
+            }
+          },
+        },
+        signal
+      );
+    } catch (err) {
+      if (!signal.aborted && !emitter.isClosed() && !emittedDone) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          resumeConversationId &&
+          !streamedAnyContent &&
+          /conversation|not found|resume|invalid/i.test(msg)
+        ) {
+          staleConversationError = true;
+        } else {
+          emitter.send("error", { message: msg });
           emitter.send("done", {});
           emittedDone = true;
         }
-        resolve({ staleConversationError: false, streamedAnyContent });
-      });
+      }
+    } finally {
+      clearInterval(keepalive);
+    }
 
-      child.on("close", (code) => {
-        clearInterval(keepalive);
-        signal.removeEventListener("abort", handleAbort);
+    if (!staleConversationError && !signal.aborted && !emitter.isClosed() && !emittedDone) {
+      emitter.send("done", { conversationId: capturedConversationId });
+    }
 
-        if (stdoutBuffer.trim()) {
-          processLine(stdoutBuffer);
-          stdoutBuffer = "";
-        }
-
-        if (staleConversationError) {
-          resolve({ staleConversationError: true, streamedAnyContent });
-          return;
-        }
-
-        if (!killedByAbort && !emitter.isClosed() && !emittedDone) {
-          if (code && code !== 0) {
-            const cleanedErr = stderrBuffer.trim().slice(0, 600);
-            emitter.send("error", {
-              message:
-                cleanedErr ||
-                `${displayCmd} exited with status ${code}.`,
-            });
-          } else if (capturedConversationId) {
-            sessions.upsert(sessionId, {
-              conversationId: capturedConversationId,
-              messageCount: incomingCount + 1,
-              cwd: resolvedCwd,
-              model: resolvedModel,
-            });
-          }
-          emitter.send("done", { conversationId: capturedConversationId });
-          emittedDone = true;
-        }
-
-        resolve({ staleConversationError: false, streamedAnyContent });
-      });
-    });
+    return { staleConversationError };
   };
 
-  const firstAttempt = await executeAttempt(
-    canResume ? existingSession?.conversationId : undefined
+  const firstAttempt = await runOnPool(
+    canResume ? existingSession?.conversationId : undefined,
+    !canResume
   );
 
-  // If resuming a stale conversation failed before streaming anything, clear it and start fresh
   if (firstAttempt.staleConversationError && !signal.aborted && !emitter.isClosed()) {
     sessions.delete(sessionId);
-    await executeAttempt(undefined);
+    workerPool.evictSession(sessionId);
+    await runOnPool(undefined, true);
   }
 }

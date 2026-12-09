@@ -23,13 +23,13 @@ export interface GroupedModelOption {
 }
 
 const FALLBACK_MODELS: Array<{ slug: string; label: string }> = [
+  { slug: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)" },
+  { slug: "gemini-4-carbon-low", label: "Gemini 4 Carbon (Low)" },
+  { slug: "gemini-4-carbon-high", label: "Gemini 4 Carbon (High)" },
   { slug: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
   { slug: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)" },
   { slug: "gemini-4-neon-medium", label: "Gemini 4 Neon (Medium)" },
   { slug: "gemini-4-neon-low", label: "Gemini 4 Neon (Low)" },
-  { slug: "gemini-4-carbon-high", label: "Gemini 4 Carbon (High)" },
-  { slug: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)" },
-  { slug: "gemini-4-carbon-low", label: "Gemini 4 Carbon (Low)" },
   { slug: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (High)" },
   { slug: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (XHigh)" },
   { slug: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (Medium)" },
@@ -78,7 +78,6 @@ function classifyModel(slug: string, label: string): AgyModelEntry {
     provider = "orchestrator";
   }
 
-  // Parse label like "Gemini 4 Neon (XHigh)" or "Orchestrator (Neon)"
   const parenMatch = label.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
   const familyName = (parenMatch ? parenMatch[1] : label).trim();
   const variant = (parenMatch ? parenMatch[2] : "").trim().toLowerCase();
@@ -131,7 +130,6 @@ function parseModelsOutput(raw: string): AgyModelEntry[] {
   for (const line of cleaned.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    // Skip spinner / status lines
     if (trimmed.includes("Fetching available models")) continue;
     // Match: <slug>\t<Display Name> (piped) or <slug>  <Display Name> (TTY)
     const match = trimmed.match(/^([a-z0-9][a-z0-9._-]{2,})(?:\t+|\s{2,})(.+)$/);
@@ -168,84 +166,100 @@ export function groupModels(entries: AgyModelEntry[]): GroupedModelOption[] {
     }
   }
 
-  const groups = Array.from(map.values()).map((g) => {
+  return Array.from(map.values()).map((g) => {
     g.efforts.sort(
       (a, b) => EFFORT_ORDER.indexOf(a) - EFFORT_ORDER.indexOf(b)
     );
-    if (g.efforts.includes("High")) {
-      g.defaultEffort = "High";
-    } else if (g.efforts.includes("Medium")) {
+    if (g.efforts.includes("Medium")) {
       g.defaultEffort = "Medium";
+    } else if (g.efforts.includes("High")) {
+      g.defaultEffort = "High";
     } else {
-      g.defaultEffort = g.efforts[0] || "High";
+      g.defaultEffort = g.efforts[0] || "Medium";
     }
     return g;
   });
-
-  return groups;
 }
 
-let cachedModels: AgyModelEntry[] | null = null;
+// Pre-seeded immediately so chat requests NEVER block 10s waiting on `agy models`
+let cachedModels: AgyModelEntry[] = FALLBACK_MODELS.map((m) =>
+  classifyModel(m.slug, m.label)
+);
+let cachedFromLiveCli = false;
 let cachedAt = 0;
-const CACHE_TTL_MS = 5 * 60 * 1000;
+let refreshInFlight: Promise<void> | null = null;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+export function warmModelsCache(cliCmd?: string): void {
+  if (refreshInFlight) return;
+  const { binary } = resolveAgyBinary(cliCmd);
+  if (!binary) return;
+
+  refreshInFlight = execFileAsync(binary, ["models"], {
+    timeout: 15_000,
+    env: { ...process.env, NO_COLOR: "1" },
+  })
+    .then(({ stdout, stderr }) => {
+      const parsed = parseModelsOutput(`${stdout}\n${stderr}`);
+      if (parsed.length > 0) {
+        cachedModels = parsed;
+        cachedFromLiveCli = true;
+        cachedAt = Date.now();
+      }
+    })
+    .catch(() => {
+      // Keep pre-seeded models on error
+    })
+    .finally(() => {
+      refreshInFlight = null;
+    });
+}
 
 export async function getAvailableModels(
   cliCmd?: string,
   forceRefresh = false
-): Promise<{ models: AgyModelEntry[]; grouped: GroupedModelOption[]; fromLiveCli: boolean }> {
-  const now = Date.now();
-  if (!forceRefresh && cachedModels && now - cachedAt < CACHE_TTL_MS) {
-    return {
-      models: cachedModels,
-      grouped: groupModels(cachedModels),
-      fromLiveCli: true,
-    };
-  }
-
-  const { binary } = resolveAgyBinary(cliCmd);
-  if (binary) {
-    try {
-      const { stdout, stderr } = await execFileAsync(binary, ["models"], {
-        timeout: 15_000,
-        env: { ...process.env, NO_COLOR: "1" },
-      });
-      const parsed = parseModelsOutput(`${stdout}\n${stderr}`);
-      if (parsed.length > 0) {
-        cachedModels = parsed;
-        cachedAt = now;
-        return {
-          models: parsed,
-          grouped: groupModels(parsed),
-          fromLiveCli: true,
-        };
-      }
-    } catch {
-      // Fall back to known model list below
+): Promise<{
+  models: AgyModelEntry[];
+  grouped: GroupedModelOption[];
+  fromLiveCli: boolean;
+}> {
+  const stale = !cachedFromLiveCli || Date.now() - cachedAt >= CACHE_TTL_MS;
+  if (forceRefresh || stale) {
+    warmModelsCache(cliCmd);
+    if (forceRefresh && refreshInFlight) {
+      await refreshInFlight;
     }
   }
 
-  const fallback = FALLBACK_MODELS.map((m) => classifyModel(m.slug, m.label));
   return {
-    models: fallback,
-    grouped: groupModels(fallback),
-    fromLiveCli: false,
+    models: cachedModels,
+    grouped: groupModels(cachedModels),
+    fromLiveCli: cachedFromLiveCli,
   };
 }
 
-export async function resolveModelSlug(params: {
+/**
+ * Resolves a model slug synchronously (<1ms) from the in-memory cache
+ * while kicking off a non-blocking background refresh if stale.
+ */
+export function resolveModelSlugSync(params: {
   modelId?: string;
   modelName?: string;
   effort?: string;
   thinkingLevel?: string;
   autoMode?: boolean;
   cliCmd?: string;
-}): Promise<string | undefined> {
+}): string | undefined {
+  if (!cachedFromLiveCli || Date.now() - cachedAt >= CACHE_TTL_MS) {
+    warmModelsCache(params.cliCmd);
+  }
+
   if (params.autoMode) {
-    // Let agy use its configured default model
     return undefined;
   }
 
-  const { models, grouped } = await getAvailableModels(params.cliCmd);
+  const models = cachedModels;
+  const grouped = groupModels(models);
   const rawId = (params.modelId || "").trim().toLowerCase();
   const rawName = (params.modelName || "").trim().toLowerCase();
 
@@ -254,14 +268,14 @@ export async function resolveModelSlug(params: {
   if (exact) return exact.slug;
 
   // Normalize requested effort
-  let targetEffort: "Low" | "Medium" | "High" | "Max" = "High";
+  let targetEffort: "Low" | "Medium" | "High" | "Max" = "Medium";
   const eff = (params.effort || "").trim().toLowerCase();
   if (eff === "low" || eff === "fast") targetEffort = "Low";
   else if (eff === "medium" || eff === "balanced") targetEffort = "Medium";
   else if (eff === "max" || eff === "xhigh") targetEffort = "Max";
   else if (eff === "high" || eff === "deep") targetEffort = "High";
   else if (params.thinkingLevel === "fast") targetEffort = "Low";
-  else if (params.thinkingLevel === "balanced") targetEffort = "Medium";
+  else if (params.thinkingLevel === "deep") targetEffort = "High";
 
   // 2. Map legacy placeholder IDs or match grouped family ID/name
   const mappedFamily = LEGACY_FAMILY_MAP[rawId] || rawId;
@@ -269,7 +283,7 @@ export async function resolveModelSlug(params: {
     (g) =>
       g.id === mappedFamily ||
       g.name.toLowerCase() === rawName ||
-      g.id.includes(mappedFamily) ||
+      (mappedFamily && g.id.includes(mappedFamily)) ||
       (rawName && g.name.toLowerCase().includes(rawName))
   );
 
@@ -277,13 +291,12 @@ export async function resolveModelSlug(params: {
     if (group.slugsByEffort[targetEffort]) {
       return group.slugsByEffort[targetEffort];
     }
-    // Nearest fallback effort inside the same family
     const fallbackOrder: Array<"Low" | "Medium" | "High" | "Max"> =
       targetEffort === "Max"
         ? ["High", "Medium", "Low"]
         : targetEffort === "Low"
           ? ["Medium", "High", "Max"]
-          : ["High", "Medium", "Low", "Max"];
+          : ["Medium", "High", "Low", "Max"];
     for (const candidateEffort of fallbackOrder) {
       if (group.slugsByEffort[candidateEffort]) {
         return group.slugsByEffort[candidateEffort];
@@ -291,6 +304,5 @@ export async function resolveModelSlug(params: {
     }
   }
 
-  // 3. Safe fallback: let agy use its default configured model
   return undefined;
 }

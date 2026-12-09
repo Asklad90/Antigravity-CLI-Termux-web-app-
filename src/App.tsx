@@ -192,9 +192,9 @@ export default function App() {
   // Last composer routing metadata (used for regenerate / edit / starter prompts)
   const [lastMeta, setLastMeta] = useState<LastSubmissionMeta>({
     mode: "Build",
-    modelId: "gemini-4-neon",
-    modelName: "Gemini 4 Neon",
-    effort: "High",
+    modelId: "gemini-4-carbon",
+    modelName: "Gemini 4 Carbon",
+    effort: "Medium",
     autoMode: false,
   });
   const [isGenerating, setIsGenerating] = useState(false);
