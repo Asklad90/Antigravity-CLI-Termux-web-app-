@@ -176,7 +176,19 @@ function buildStepPayload(stepUpdate: Record<string, unknown>): {
   if (queryArg) payload.query = queryArg;
   if (urlArg) payload.url = urlArg;
 
-  if (!pathArg && !commandArg && !queryArg && !urlArg && summaryArg) {
+  // Prefer human-friendly toolSummary when provided by agy (e.g. "Build frontend", "Run tests")
+  if (summaryArg && rawToolName.toLowerCase() === "run_command") {
+    payload.label = status === "running" ? `${summaryArg}...` : summaryArg;
+  } else if (commandArg && rawToolName.toLowerCase() === "run_command") {
+    const lowerCmd = commandArg.toLowerCase();
+    if (/\b(npm|pnpm|yarn|bun)\s+(run\s+)?build\b|\bvite\s+build\b|\bgradle\s+assemble/.test(lowerCmd)) {
+      payload.label = status === "running" ? "Building project..." : "Built project";
+    } else if (/\b(npm|pnpm|yarn|bun|pip)\s+install\b/.test(lowerCmd)) {
+      payload.label = status === "running" ? "Installing dependencies..." : "Installed dependencies";
+    } else if (/\b(pytest|vitest|jest|npm\s+test|cargo\s+test|go\s+test)\b/.test(lowerCmd)) {
+      payload.label = status === "running" ? "Running tests..." : "Ran tests";
+    }
+  } else if (!pathArg && !commandArg && !queryArg && !urlArg && summaryArg) {
     payload.target = summaryArg;
   }
 

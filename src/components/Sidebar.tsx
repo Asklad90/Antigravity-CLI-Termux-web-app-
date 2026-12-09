@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeftToLine,
   Check,
@@ -244,49 +245,59 @@ export function Sidebar({
               )}
             </button>
 
-            {profilesExpanded && (
-              <div className="relative ml-[21px] pl-3 mt-0.5 mb-1 space-y-0.5 border-l border-black/[0.09] dark:border-white/[0.1]">
-                {profiles.map((profile, idx) => {
-                  const active = profile.id === activeProfileId;
-                  return (
-                    <button
-                      key={profile.id}
-                      type="button"
-                      onClick={() => {
-                        onSelectProfile(profile.id);
-                        onCloseMobile();
-                      }}
-                      className={`w-full min-h-[42px] px-3.5 -ml-1.5 rounded-full flex items-center justify-between gap-2.5 text-[14px] text-left transition-colors cursor-pointer ${
-                        active
-                          ? "bg-black/[0.065] dark:bg-white/[0.095] font-semibold text-[#111318] dark:text-[#F5F7FA]"
-                          : "font-normal text-[#24282E] dark:text-[#CFD4DC] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2.5 min-w-0">
-                        {idx === 0 || active ? (
-                          <LayoutGrid
-                            className="w-[16px] h-[16px] shrink-0"
-                            strokeWidth={1.65}
-                          />
-                        ) : (
-                          <Folder
-                            className="w-[16px] h-[16px] shrink-0"
-                            strokeWidth={1.65}
-                          />
-                        )}
-                        <span className="truncate">{profile.name}</span>
-                      </span>
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          className="w-[5px] h-[5px] rounded-full bg-[#111318] dark:bg-[#F5F7FA] shrink-0"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {profilesExpanded && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="relative ml-[21px] pl-3 mt-0.5 mb-1 space-y-0.5 border-l border-black/[0.09] dark:border-white/[0.1]">
+                    {profiles.map((profile, idx) => {
+                      const active = profile.id === activeProfileId;
+                      return (
+                        <button
+                          key={profile.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectProfile(profile.id);
+                            onCloseMobile();
+                          }}
+                          className={`w-full min-h-[42px] px-3.5 -ml-1.5 rounded-full flex items-center justify-between gap-2.5 text-[14px] text-left transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                            active
+                              ? "bg-black/[0.065] dark:bg-white/[0.095] font-semibold text-[#111318] dark:text-[#F5F7FA]"
+                              : "font-normal text-[#24282E] dark:text-[#CFD4DC] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2.5 min-w-0">
+                            {idx === 0 || active ? (
+                              <LayoutGrid
+                                className="w-[16px] h-[16px] shrink-0"
+                                strokeWidth={1.65}
+                              />
+                            ) : (
+                              <Folder
+                                className="w-[16px] h-[16px] shrink-0"
+                                strokeWidth={1.65}
+                              />
+                            )}
+                            <span className="truncate">{profile.name}</span>
+                          </span>
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="w-[5px] h-[5px] rounded-full bg-[#111318] dark:bg-[#F5F7FA] shrink-0"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* New chat (+ Create style) */}
@@ -537,37 +548,47 @@ export function Sidebar({
               </span>
             </button>
 
-            {showOrbPicker && (
-              <div className="mt-1.5 mx-1 p-1.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-black/[0.07] dark:border-white/[0.08] grid grid-cols-2 gap-1">
-                {THINKING_ORB_PRESETS.map((preset) => {
-                  const selected = preset.id === orbPresetId;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        onChangeOrbPreset(preset.id);
-                        setShowOrbPicker(false);
-                      }}
-                      className={`min-h-[36px] px-2.5 rounded-xl flex items-center gap-2 text-xs font-medium transition-colors cursor-pointer ${
-                        selected
-                          ? "bg-black/[0.07] dark:bg-white/[0.11] text-[#111318] dark:text-[#F5F7FA]"
-                          : "text-[#4A4E54] dark:text-[#B4BAC4] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                      }`}
-                    >
-                      <ThinkingOrb
-                        {...({
-                          state: preset.state,
-                          variant: preset.variant,
-                        } as OrbLook)}
-                        size={16}
-                      />
-                      <span className="truncate">{preset.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {showOrbPicker && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="mt-1.5 mx-1 p-1.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-black/[0.07] dark:border-white/[0.08] grid grid-cols-2 gap-1">
+                    {THINKING_ORB_PRESETS.map((preset) => {
+                      const selected = preset.id === orbPresetId;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeOrbPreset(preset.id);
+                            setShowOrbPicker(false);
+                          }}
+                          className={`min-h-[36px] px-2.5 rounded-xl flex items-center gap-2 text-xs font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                            selected
+                              ? "bg-black/[0.07] dark:bg-white/[0.11] text-[#111318] dark:text-[#F5F7FA]"
+                              : "text-[#4A4E54] dark:text-[#B4BAC4] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                          }`}
+                        >
+                          <ThinkingOrb
+                            {...({
+                              state: preset.state,
+                              variant: preset.variant,
+                            } as OrbLook)}
+                            size={16}
+                          />
+                          <span className="truncate">{preset.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </div>
@@ -620,7 +641,7 @@ export function Sidebar({
     <>
       {/* Desktop floating frosted side panel */}
       <aside
-        className={`hidden lg:block h-full shrink-0 transition-[width,padding,opacity] duration-200 overflow-hidden ${
+        className={`hidden lg:block h-full shrink-0 transition-[width,padding,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden ${
           openDesktop ? "w-[300px] p-2.5 pr-1 opacity-100" : "w-0 p-0 opacity-0"
         }`}
       >
@@ -628,17 +649,29 @@ export function Sidebar({
       </aside>
 
       {/* Mobile floating frosted side panel drawer */}
-      {openMobile && (
-        <div className="fixed inset-0 z-50 lg:hidden flex p-2.5 pt-safe pb-safe">
-          <div
-            className="fixed inset-0 bg-black/35 dark:bg-black/55 backdrop-blur-[3px]"
-            onClick={onCloseMobile}
-          />
-          <aside className="relative z-10 w-[86vw] max-w-[310px] h-full">
-            {sidebarCard}
-          </aside>
-        </div>
-      )}
+      <AnimatePresence>
+        {openMobile && (
+          <div className="fixed inset-0 z-50 lg:hidden flex p-2.5 pt-safe pb-safe">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="fixed inset-0 bg-black/35 dark:bg-black/55 backdrop-blur-[3px]"
+              onClick={onCloseMobile}
+            />
+            <motion.aside
+              initial={{ x: "-105%", opacity: 0.7 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: "-105%", opacity: 0.7 }}
+              transition={{ type: "spring", stiffness: 380, damping: 36, mass: 0.9 }}
+              className="relative z-10 w-[86vw] max-w-[310px] h-full will-change-transform"
+            >
+              {sidebarCard}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

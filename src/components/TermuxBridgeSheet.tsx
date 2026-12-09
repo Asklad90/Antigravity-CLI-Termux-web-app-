@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
   Check,
@@ -158,8 +159,6 @@ export function TermuxBridgeSheet({
     }
   }, [open, tab, draft, refreshControlStatus]);
 
-  if (!open) return null;
-
   const copyText = async (id: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -275,13 +274,25 @@ export function TermuxBridgeSheet({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-      <div
-        className="fixed inset-0 bg-black/55 backdrop-blur-xs"
-        onClick={onClose}
-      />
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
+            onClick={onClose}
+          />
 
-      <div className="relative z-10 w-full sm:max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111111] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden">
+          <motion.div
+            initial={{ y: 48, opacity: 0, scale: 0.98 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: 40, opacity: 0, scale: 0.98 }}
+            transition={{ type: "spring", stiffness: 400, damping: 34, mass: 0.85 }}
+            className="relative z-10 w-full sm:max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111111] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden will-change-transform"
+          >
         <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mt-3 sm:hidden shrink-0" />
 
         <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3 border-b border-black/[0.07] dark:border-white/[0.08] shrink-0">
@@ -324,13 +335,20 @@ export function TermuxBridgeSheet({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`min-h-[38px] rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative min-h-[38px] rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   tab === item.id
-                    ? "bg-white dark:bg-[#1C1C1C] text-[#111318] dark:text-[#EDEDED] shadow-xs"
+                    ? "text-[#111318] dark:text-[#EDEDED]"
                     : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#EDEDED]"
                 }`}
               >
-                {item.label}
+                {tab === item.id && (
+                  <motion.span
+                    layoutId="bridge-sheet-tab-pill"
+                    transition={{ type: "spring", stiffness: 440, damping: 34 }}
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#1C1C1C] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
               </button>
             ))}
           </div>
@@ -977,7 +995,9 @@ export function TermuxBridgeSheet({
             </div>
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }

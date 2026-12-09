@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
   Copy,
@@ -117,7 +118,12 @@ export function MessageItem({
 
   if (message.role === "user") {
     return (
-      <div className="flex flex-col items-end gap-1.5 py-1.5">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        className="flex flex-col items-end gap-1.5 py-1.5"
+      >
         {message.attachments && message.attachments.length > 0 && (
           <div className="flex flex-wrap justify-end gap-2 max-w-[88%]">
             {message.attachments.map((att) =>
@@ -191,7 +197,7 @@ export function MessageItem({
             </div>
           </div>
         )}
-      </div>
+      </motion.div>
     );
   }
 
@@ -199,7 +205,12 @@ export function MessageItem({
   const hasAnswerText = Boolean(message.text && message.text.length > 0);
 
   return (
-    <div className="py-1.5">
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      className="py-1.5"
+    >
       <div className="min-w-0">
         <ThinkingPanel
           steps={message.thinkingSteps}
@@ -272,13 +283,18 @@ export function MessageItem({
         )}
 
         {!message.isStreaming && message.text && !message.error && (
-          <div className="mt-1.5 -ml-1.5 flex items-center gap-0.5 relative">
+          <motion.div
+            initial={{ opacity: 0, y: 3 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-1.5 -ml-1.5 flex items-center gap-0.5 relative"
+          >
             <button
               type="button"
               onClick={handleToggleSpeech}
               title={isSpeaking ? "Stop reading" : "Listen"}
               aria-label={isSpeaking ? "Stop reading" : "Listen"}
-              className={`h-8 w-8 inline-flex items-center justify-center rounded-full transition-colors cursor-pointer ${
+              className={`h-8 w-8 inline-flex items-center justify-center rounded-full transition-all duration-150 active:scale-90 cursor-pointer ${
                 isSpeaking
                   ? "text-[#1A73E8] dark:text-[#7CACF8] bg-[#1A73E8]/10 dark:bg-[#4C8DF6]/15"
                   : "text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
@@ -296,7 +312,7 @@ export function MessageItem({
               onClick={handleCopy}
               title={copied ? "Copied" : "Copy"}
               aria-label="Copy response"
-              className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-all duration-150 active:scale-90 cursor-pointer"
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -312,7 +328,7 @@ export function MessageItem({
                   onClick={() => onRegenerate(message.id)}
                   title="Regenerate"
                   aria-label="Regenerate response"
-                  className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-all duration-150 active:scale-90 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </button>
@@ -323,38 +339,46 @@ export function MessageItem({
                     onClick={() => setShowModifyMenu((v) => !v)}
                     title="Modify response"
                     aria-label="Modify response"
-                    className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-all duration-150 active:scale-90 cursor-pointer"
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" />
                   </button>
 
-                  {showModifyMenu && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-20"
-                        onClick={() => setShowModifyMenu(false)}
-                      />
-                      <div className="absolute left-0 bottom-10 z-30 w-40 py-1 rounded-2xl bg-white dark:bg-[#161616] border border-black/[0.09] dark:border-white/[0.12] shadow-xl">
-                        {MODIFIERS.map((mod) => (
-                          <button
-                            key={mod.id}
-                            type="button"
-                            onClick={() => {
-                              setShowModifyMenu(false);
-                              onModify(message.id, mod.id);
-                            }}
-                            className="w-full min-h-[38px] px-3.5 text-left text-xs text-[#111318] dark:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                          >
-                            {mod.label}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
+                  <AnimatePresence>
+                    {showModifyMenu && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-20"
+                          onClick={() => setShowModifyMenu(false)}
+                        />
+                        <motion.div
+                          initial={{ opacity: 0, y: 6, scale: 0.95 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 4, scale: 0.96 }}
+                          transition={{ type: "spring", stiffness: 460, damping: 30 }}
+                          className="absolute left-0 bottom-10 z-30 w-40 py-1 rounded-2xl bg-white dark:bg-[#161616] border border-black/[0.09] dark:border-white/[0.12] shadow-xl origin-bottom-left"
+                        >
+                          {MODIFIERS.map((mod) => (
+                            <button
+                              key={mod.id}
+                              type="button"
+                              onClick={() => {
+                                setShowModifyMenu(false);
+                                onModify(message.id, mod.id);
+                              }}
+                              className="w-full min-h-[38px] px-3.5 text-left text-xs text-[#111318] dark:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                            >
+                              {mod.label}
+                            </button>
+                          ))}
+                        </motion.div>
+                      </>
+                    )}
+                  </AnimatePresence>
                 </div>
               </>
             )}
-          </div>
+          </motion.div>
         )}
 
         {ttsError && (
@@ -363,6 +387,6 @@ export function MessageItem({
           </p>
         )}
       </div>
-    </div>
+    </motion.div>
   );
 }

@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, Menu, SquarePen, Terminal } from "lucide-react";
 import type {
   Attachment,
@@ -209,6 +210,7 @@ export default function App() {
 
   // Scroll & toast state
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -269,6 +271,7 @@ export default function App() {
     const el = scrollContainerRef.current;
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distance < 140;
     setShowScrollDown(distance > 180);
   };
 
@@ -752,6 +755,21 @@ export default function App() {
 
   const bridgeConnected = Boolean(bridgeHealth?.ok);
   const messages = activeSession?.messages || [];
+  const lastMessage = messages[messages.length - 1];
+  const streamingScrollTrigger = lastMessage
+    ? `${lastMessage.id}:${lastMessage.text.length}:${lastMessage.thinkingSteps?.length ?? 0}`
+    : "";
+
+  // Smoothly follow incoming steps & tokens while user is near the bottom
+  useEffect(() => {
+    if (!isGenerating || !isNearBottomRef.current) return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const id = requestAnimationFrame(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [isGenerating, streamingScrollTrigger]);
   const chatPreviewUrls = useMemo(
     () => extractLocalUrlsFromMessages(messages),
     [messages]
@@ -820,7 +838,7 @@ export default function App() {
                 }
               }}
               aria-label="Toggle navigation menu"
-              className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+              className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-all duration-150 active:scale-90 cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -836,32 +854,32 @@ export default function App() {
             aria-label="Workspace view"
             className="inline-flex items-center p-0.5 rounded-full bg-black/[0.045] dark:bg-white/[0.08] border border-black/[0.05] dark:border-white/[0.07] shrink-0"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "chat"}
-              onClick={() => handleSelectTab("chat")}
-              className={`h-8 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                activeTab === "chat"
-                  ? "bg-white dark:bg-[#1E1E1E] text-[#111318] dark:text-[#F5F7FA] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                  : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED]"
-              }`}
-            >
-              Chat
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "preview"}
-              onClick={() => handleSelectTab("preview")}
-              className={`h-8 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                activeTab === "preview"
-                  ? "bg-white dark:bg-[#1E1E1E] text-[#111318] dark:text-[#F5F7FA] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                  : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED]"
-              }`}
-            >
-              Preview
-            </button>
+            {(["chat", "preview"] as const).map((tabKey) => {
+              const selected = activeTab === tabKey;
+              return (
+                <button
+                  key={tabKey}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => handleSelectTab(tabKey)}
+                  className={`relative h-8 px-3.5 rounded-full text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
+                    selected
+                      ? "text-[#111318] dark:text-[#F5F7FA]"
+                      : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED]"
+                  }`}
+                >
+                  {selected && (
+                    <motion.span
+                      layoutId="workspace-tab-pill"
+                      transition={{ type: "spring", stiffness: 440, damping: 34 }}
+                      className="absolute inset-0 rounded-full bg-white dark:bg-[#1E1E1E] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                    />
+                  )}
+                  <span className="relative z-10 capitalize">{tabKey}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
@@ -869,10 +887,10 @@ export default function App() {
               type="button"
               onClick={() => setBridgeSheetOpen(true)}
               aria-label="Configure Termux backend"
-              className="min-h-[44px] min-w-[44px] md:px-3 rounded-full flex items-center justify-center gap-1.5 text-xs font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] min-w-[44px] md:px-3 rounded-full flex items-center justify-center gap-1.5 text-xs font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-all duration-150 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Terminal
-                className={`w-4 h-4 ${
+                className={`w-4 h-4 transition-colors duration-200 ${
                   bridgeConnected
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-[#5F6368] dark:text-[#9AA0A6]"
@@ -887,7 +905,7 @@ export default function App() {
               type="button"
               onClick={handleNewChat}
               aria-label="New chat"
-              className="min-h-[44px] min-w-[44px] md:px-3.5 rounded-full flex items-center justify-center gap-2 text-sm font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] min-w-[44px] md:px-3.5 rounded-full flex items-center justify-center gap-2 text-sm font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-all duration-150 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
             >
               <SquarePen className="w-4 h-4" />
               <span className="hidden md:inline">New chat</span>
@@ -932,16 +950,22 @@ export default function App() {
             )}
           </main>
 
-          {showScrollDown && messages.length > 0 && (
-            <button
-              type="button"
-              onClick={() => scrollToBottom(true)}
-              aria-label="Scroll to latest message"
-              className="absolute right-4 sm:right-8 bottom-32 z-20 h-11 w-11 rounded-full bg-white dark:bg-[#161616] border border-black/[0.1] dark:border-white/[0.12] shadow-lg flex items-center justify-center text-[#111318] dark:text-[#EDEDED] hover:bg-[#F3F5F8] dark:hover:bg-[#222222] transition-colors cursor-pointer"
-            >
-              <ArrowDown className="w-4 h-4" />
-            </button>
-          )}
+          <AnimatePresence>
+            {showScrollDown && messages.length > 0 && (
+              <motion.button
+                type="button"
+                initial={{ opacity: 0, y: 12, scale: 0.88 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.88 }}
+                transition={{ type: "spring", stiffness: 440, damping: 30 }}
+                onClick={() => scrollToBottom(true)}
+                aria-label="Scroll to latest message"
+                className="absolute right-4 sm:right-8 bottom-32 z-20 h-11 w-11 rounded-full bg-white dark:bg-[#161616] border border-black/[0.1] dark:border-white/[0.12] shadow-lg flex items-center justify-center text-[#111318] dark:text-[#EDEDED] hover:bg-[#F3F5F8] dark:hover:bg-[#222222] active:scale-90 transition-colors cursor-pointer"
+              >
+                <ArrowDown className="w-4 h-4" />
+              </motion.button>
+            )}
+          </AnimatePresence>
 
           <AIComposer
             embedded
@@ -981,14 +1005,20 @@ export default function App() {
         onTestConnection={handleTestBridge}
       />
 
-      {toast && (
-        <div
-          role="status"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#111318] dark:bg-[#EDEDED] text-white dark:text-black text-xs font-medium shadow-lg whitespace-nowrap"
-        >
-          {toast}
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            role="status"
+            initial={{ opacity: 0, y: -12, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.94 }}
+            transition={{ type: "spring", stiffness: 440, damping: 32 }}
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#111318] dark:bg-[#EDEDED] text-white dark:text-black text-xs font-medium shadow-lg whitespace-nowrap"
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
