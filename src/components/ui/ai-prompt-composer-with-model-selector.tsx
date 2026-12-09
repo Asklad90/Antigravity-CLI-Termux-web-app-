@@ -1,15 +1,25 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUp,
+  BookOpen,
+  Camera,
+  Check,
   ChevronDown,
   ChevronRight,
+  FileCode2,
   FileText,
+  FolderGit2,
   FolderOpen,
+  ImagePlus,
   Mic,
+  Orbit,
+  Paperclip,
   Plus,
   Search,
   Square,
   Star,
+  Terminal,
   X,
 } from 'lucide-react';
 import type { Attachment, TermuxBridgeConfig, TermuxFileEntry } from '../../types';
@@ -19,6 +29,12 @@ import { listTermuxFiles, readTermuxFile } from '../../lib/termuxBridge';
 export type ThemeMode = 'dark' | 'light';
 export type ComposerMode = 'Plan' | 'Ask' | 'Build';
 export type EffortLevel = 'Low' | 'Medium' | 'High' | 'Max';
+export type AntigravityCapabilityId =
+  | 'shell'
+  | 'codebase'
+  | 'deep_research'
+  | 'canvas'
+  | 'agent_plan';
 type ProviderType = 'kimi' | 'openai' | 'spark';
 type ModelFilterTab = 'fav' | 'all';
 
@@ -29,6 +45,7 @@ export interface AIComposerSubmission {
   modelName: string;
   effort: EffortLevel;
   autoMode: boolean;
+  capabilities?: AntigravityCapabilityId[];
   attachedFiles: string[];
   files: File[];
   termuxAttachments?: Attachment[];
@@ -169,6 +186,56 @@ const CONTEXT_OPTIONS: ContextTagOption[] = [
 
 const ALL_MODES: ComposerMode[] = ['Plan', 'Ask', 'Build'];
 
+interface AntigravityCapabilityOption {
+  id: AntigravityCapabilityId;
+  title: string;
+  subtitle: string;
+  chipLabel: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  suggestedMode?: ComposerMode;
+}
+
+const ANTIGRAVITY_CAPABILITIES: AntigravityCapabilityOption[] = [
+  {
+    id: 'shell',
+    title: 'Run shell',
+    subtitle: 'Execute commands in Termux',
+    chipLabel: 'Shell',
+    icon: Terminal,
+    suggestedMode: 'Build',
+  },
+  {
+    id: 'codebase',
+    title: 'Codebase index',
+    subtitle: 'Inspect repo, git diff, and symbols',
+    chipLabel: 'Codebase',
+    icon: FolderGit2,
+  },
+  {
+    id: 'canvas',
+    title: 'Canvas & diffs',
+    subtitle: 'Draft code, patches, or specs',
+    chipLabel: 'Canvas',
+    icon: FileCode2,
+    suggestedMode: 'Build',
+  },
+  {
+    id: 'deep_research',
+    title: 'Deep research',
+    subtitle: 'Multi-step docs and web analysis',
+    chipLabel: 'Deep research',
+    icon: Orbit,
+  },
+  {
+    id: 'agent_plan',
+    title: 'Agent plan',
+    subtitle: 'Step-by-step architecture and tasks',
+    chipLabel: 'Agent plan',
+    icon: BookOpen,
+    suggestedMode: 'Plan',
+  },
+];
+
 function ProviderBadgeIcon({ provider }: { provider: ProviderType }) {
   if (provider === 'kimi') {
     return (
@@ -267,6 +334,7 @@ export default function AIComposer({
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [termuxAttachments, setTermuxAttachments] = useState<Attachment[]>([]);
+  const [activeCapabilities, setActiveCapabilities] = useState<AntigravityCapabilityId[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState<boolean>(false);
 
   // Termux workspace browser modal
@@ -291,6 +359,8 @@ export default function AIComposer({
   const [tourHoverAutoPill, setTourHoverAutoPill] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -587,6 +657,21 @@ export default function AIComposer({
     }
   };
 
+  const handleToggleCapability = (option: AntigravityCapabilityOption) => {
+    setActiveCapabilities((prev) => {
+      const exists = prev.includes(option.id);
+      if (exists) {
+        return prev.filter((id) => id !== option.id);
+      }
+      if (option.suggestedMode) {
+        setMode(option.suggestedMode);
+      }
+      return [...prev, option.id];
+    });
+    setAttachMenuOpen(false);
+    promptInputRef.current?.focus();
+  };
+
   const handleRecordClick = () => {
     if (!isRecording) {
       setRecordingSeconds(0);
@@ -654,6 +739,7 @@ export default function AIComposer({
       modelName: activeModel.name,
       effort: activeModel.effort,
       autoMode,
+      capabilities: activeCapabilities.length > 0 ? [...activeCapabilities] : undefined,
       attachedFiles: [
         ...attachedFiles,
         ...termuxAttachments.map((t) => t.name),
@@ -769,8 +855,8 @@ export default function AIComposer({
       aria-label="AI prompt composer"
       className={`aic-root w-full text-[var(--aic-text-primary)] ${
         embedded
-          ? 'shrink-0 px-3 sm:px-6 pt-2 pb-safe bg-gradient-to-t from-white via-white/95 to-transparent dark:from-[#0E0F12] dark:via-[#0E0F12]/95 dark:to-transparent'
-          : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-[#3e3c44]'
+          ? 'shrink-0 px-3 sm:px-6 pt-2 pb-safe bg-gradient-to-t from-white via-white/95 to-transparent dark:from-black dark:via-black/95 dark:to-transparent'
+          : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-black'
       }`}
     >
       <div className="w-full max-w-3xl mx-auto relative">
@@ -850,9 +936,36 @@ export default function AIComposer({
 
         {/* Composer Card */}
         <div className="rounded-[24px] bg-[var(--aic-card-bg)] border border-[var(--aic-card-border)] focus-within:border-[var(--aic-card-focus-border)] shadow-[var(--aic-card-shadow)] transition-colors">
-          {/* Attached files strip */}
-          {totalAttachmentsCount > 0 && (
+          {/* Active capabilities & attached files strip */}
+          {(totalAttachmentsCount > 0 || activeCapabilities.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-3">
+              {activeCapabilities.map((capId) => {
+                const cap = ANTIGRAVITY_CAPABILITIES.find((c) => c.id === capId);
+                if (!cap) return null;
+                const CapIcon = cap.icon;
+                return (
+                  <div
+                    key={cap.id}
+                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-[#1A73E8]/10 dark:bg-[#4C8DF6]/15 border border-[#1A73E8]/25 dark:border-[#4C8DF6]/25 text-xs font-medium text-[#1A73E8] dark:text-[#8AB4F8]"
+                  >
+                    <CapIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
+                    <span>{cap.chipLabel}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveCapabilities((prev) =>
+                          prev.filter((id) => id !== cap.id)
+                        )
+                      }
+                      aria-label={`Disable ${cap.title}`}
+                      className="p-0.5 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.1] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+
               {attachedFiles.map((name, index) => (
                 <div
                   key={`${name}-${index}`}
@@ -913,9 +1026,9 @@ export default function AIComposer({
 
           {/* Bottom Controls Row */}
           <div className="px-2.5 pb-2.5 pt-1 flex items-center justify-between gap-1.5">
-            {/* Left controls: + Add files, Mode selector, Model selector */}
+            {/* Left controls: + Capabilities & files, Mode selector, Model selector */}
             <div className="flex items-center gap-1.5 min-w-0">
-              {/* + Add files button (with optional Termux Workspace submenu) */}
+              {/* + Antigravity Capabilities & Attachments Sheet Trigger */}
               <div className="relative shrink-0">
                 <button
                   type="button"
@@ -923,16 +1036,18 @@ export default function AIComposer({
                     e.stopPropagation();
                     setModeMenuOpen(false);
                     setModelMenuOpen(false);
-                    if (bridgeConfig) {
-                      setAttachMenuOpen((v) => !v);
-                    } else {
-                      fileInputRef.current?.click();
-                    }
+                    setContextMenuOpen(false);
+                    setAttachMenuOpen((v) => !v);
                   }}
-                  aria-label="Add files"
+                  aria-label="Tools and attachments"
+                  aria-expanded={attachMenuOpen}
                   className={`group h-10 px-2.5 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] transition-all cursor-pointer whitespace-nowrap`}
                 >
-                  <Plus className="w-4 h-4 shrink-0" />
+                  <Plus
+                    className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                      attachMenuOpen ? 'rotate-45' : ''
+                    }`}
+                  />
                   <span
                     className={`overflow-hidden transition-all duration-200 ${
                       tourExpandAddFiles
@@ -940,33 +1055,9 @@ export default function AIComposer({
                         : 'max-w-0 opacity-0 sm:group-hover:max-w-[72px] sm:group-hover:opacity-100'
                     }`}
                   >
-                    Add files
+                    Tools
                   </span>
                 </button>
-
-                {attachMenuOpen && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="absolute left-0 bottom-12 z-40 w-52 p-1.5 rounded-2xl border border-[var(--aic-popover-border)] bg-gradient-to-b from-[var(--aic-popover-bg-start)] to-[var(--aic-popover-bg-end)] shadow-[var(--aic-popover-shadow)] space-y-0.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="w-full min-h-[42px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[var(--aic-text-primary)] hover:bg-[var(--aic-row-hover)] transition-colors cursor-pointer"
-                    >
-                      <FileText className="w-4 h-4 text-[var(--aic-accent)]" />
-                      <span>Upload from device</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openTermuxDirectory()}
-                      className="w-full min-h-[42px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-[var(--aic-text-primary)] hover:bg-[var(--aic-row-hover)] transition-colors cursor-pointer"
-                    >
-                      <FolderOpen className="w-4 h-4 text-emerald-500" />
-                      <span>Termux workspace</span>
-                    </button>
-                  </div>
-                )}
               </div>
 
               {/* Mode Selector (Plan / Ask / Build) */}
@@ -1422,7 +1513,185 @@ export default function AIComposer({
           className="hidden"
           onChange={handleLocalFileChange}
         />
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={handleLocalFileChange}
+        />
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={handleLocalFileChange}
+        />
       </div>
+
+      {/* Gemini-style Antigravity Capabilities & Attachments Bottom Sheet */}
+      <AnimatePresence>
+        {attachMenuOpen && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="fixed inset-0 bg-black/35 dark:bg-black/60 backdrop-blur-[2px]"
+              onClick={() => setAttachMenuOpen(false)}
+            />
+
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Antigravity tools and attachments"
+              initial={{ y: '100%', opacity: 0.9 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: '100%', opacity: 0.9 }}
+              transition={{ type: 'spring', damping: 32, stiffness: 360 }}
+              className="relative z-10 w-full sm:max-w-[420px] max-h-[86dvh] flex flex-col rounded-t-[32px] sm:rounded-[32px] bg-white dark:bg-[#111111] border-t sm:border border-black/[0.06] dark:border-white/[0.1] shadow-2xl overflow-hidden pb-safe"
+            >
+              {/* Drag handle */}
+              <div className="pt-2.5 pb-3.5 flex justify-center shrink-0">
+                <div className="w-11 h-1 rounded-full bg-black/25 dark:bg-white/25" />
+              </div>
+
+              <div className="flex-1 overflow-y-auto chat-scroll pb-3">
+                {/* Top 3 large rounded squircle media/file tiles */}
+                <div className="grid grid-cols-3 gap-2.5 px-4 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      photoInputRef.current?.click();
+                    }}
+                    className="h-[104px] rounded-[28px] bg-[#F1F2F4] dark:bg-[#1C1C1C] hover:bg-[#E7E9EE] dark:hover:bg-[#262626] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <ImagePlus
+                      className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
+                      strokeWidth={1.7}
+                    />
+                    <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
+                      Photos
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      cameraInputRef.current?.click();
+                    }}
+                    className="h-[104px] rounded-[28px] bg-[#F1F2F4] dark:bg-[#1C1C1C] hover:bg-[#E7E9EE] dark:hover:bg-[#262626] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <Camera
+                      className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
+                      strokeWidth={1.7}
+                    />
+                    <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
+                      Camera
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="h-[104px] rounded-[28px] bg-[#F1F2F4] dark:bg-[#1C1C1C] hover:bg-[#E7E9EE] dark:hover:bg-[#262626] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <Paperclip
+                      className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
+                      strokeWidth={1.7}
+                    />
+                    <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
+                      Files
+                    </span>
+                  </button>
+                </div>
+
+                {/* Antigravity CLI capabilities list */}
+                <div className="px-2 space-y-0.5">
+                  {/* Termux Workspace file browser action */}
+                  <button
+                    type="button"
+                    onClick={() => openTermuxDirectory()}
+                    className="w-full min-h-[60px] px-4 py-2.5 rounded-2xl flex items-center justify-between gap-4 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <FolderOpen
+                        className="w-[22px] h-[22px] shrink-0 text-[#111318] dark:text-[#F1F3F6]"
+                        strokeWidth={1.7}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[15.5px] font-medium text-[#111318] dark:text-[#F1F3F6] leading-snug">
+                          Termux workspace
+                        </div>
+                        <div className="text-[13.5px] text-[#6B7280] dark:text-[#8E95A2] leading-snug">
+                          {bridgeConnected
+                            ? 'Browse and attach local files'
+                            : 'Connect Termux backend to browse'}
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 shrink-0 text-[#9AA0A6]" />
+                  </button>
+
+                  {ANTIGRAVITY_CAPABILITIES.map((cap) => {
+                    const Icon = cap.icon;
+                    const active = activeCapabilities.includes(cap.id);
+                    return (
+                      <button
+                        key={cap.id}
+                        type="button"
+                        onClick={() => handleToggleCapability(cap)}
+                        aria-pressed={active}
+                        className={`w-full min-h-[60px] px-4 py-2.5 rounded-2xl flex items-center justify-between gap-4 text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-black/[0.05] dark:bg-white/[0.07]'
+                            : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-4 min-w-0">
+                          <Icon
+                            className={`w-[22px] h-[22px] shrink-0 ${
+                              active
+                                ? 'text-[#1A73E8] dark:text-[#7CACF8]'
+                                : 'text-[#111318] dark:text-[#F1F3F6]'
+                            }`}
+                            strokeWidth={1.7}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-[15.5px] font-medium text-[#111318] dark:text-[#F1F3F6] leading-snug">
+                              {cap.title}
+                            </div>
+                            <div className="text-[13.5px] text-[#6B7280] dark:text-[#8E95A2] leading-snug">
+                              {cap.subtitle}
+                            </div>
+                          </div>
+                        </div>
+                        {active && (
+                          <Check
+                            className="w-4 h-4 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]"
+                            strokeWidth={2.2}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Termux Directory File Browser Sheet */}
       {showTermuxBrowser && (
@@ -1431,7 +1700,7 @@ export default function AIComposer({
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setShowTermuxBrowser(false)}
           />
-          <div className="relative z-10 w-full sm:max-w-lg max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#171A21] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden">
+          <div className="relative z-10 w-full sm:max-w-lg max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111111] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden">
             <div className="p-4 border-b border-black/[0.07] dark:border-white/[0.08] flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h2 className="font-display text-base font-semibold text-[#111318] dark:text-[#E8EAED]">

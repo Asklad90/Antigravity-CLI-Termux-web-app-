@@ -23,7 +23,12 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Optical compensation for light text on dark OLED surfaces */
+  /* Optical compensation for light text on dark AMOLED surfaces */
+  .dark,
+  .dark body {
+    background-color: #000000;
+  }
+
   .dark body {
     letter-spacing: 0.008em;
   }
@@ -180,32 +185,32 @@
   }
 }
 
-/* AI Prompt Composer theme tokens (dark & light) */
+/* AI Prompt Composer theme tokens (AMOLED dark & light) */
 .aic-root[data-theme="dark"] {
   --aic-canvas: transparent;
-  --aic-card-bg: #18181c;
-  --aic-card-border: rgba(255, 255, 255, 0.08);
-  --aic-card-focus-border: rgba(255, 255, 255, 0.16);
-  --aic-card-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.55), 0 1px 0 0 rgba(255, 255, 255, 0.05) inset;
-  --aic-pill-bg: #26262c;
-  --aic-pill-hover-bg: #2e2e36;
-  --aic-pill-border: rgba(255, 255, 255, 0.095);
+  --aic-card-bg: #121212;
+  --aic-card-border: rgba(255, 255, 255, 0.1);
+  --aic-card-focus-border: rgba(255, 255, 255, 0.2);
+  --aic-card-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.85), 0 1px 0 0 rgba(255, 255, 255, 0.05) inset;
+  --aic-pill-bg: #1c1c1c;
+  --aic-pill-hover-bg: #262626;
+  --aic-pill-border: rgba(255, 255, 255, 0.09);
   --aic-pill-hover-border: rgba(255, 255, 255, 0.16);
-  --aic-ghost-hover-bg: rgba(255, 255, 255, 0.06);
-  --aic-popover-bg-start: #26262e;
-  --aic-popover-bg-end: #1c1c22;
-  --aic-popover-border: rgba(255, 255, 255, 0.1);
-  --aic-popover-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.72), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset;
+  --aic-ghost-hover-bg: rgba(255, 255, 255, 0.07);
+  --aic-popover-bg-start: #1a1a1a;
+  --aic-popover-bg-end: #121212;
+  --aic-popover-border: rgba(255, 255, 255, 0.11);
+  --aic-popover-shadow: 0 20px 46px -12px rgba(0, 0, 0, 0.9), 0 1px 0 0 rgba(255, 255, 255, 0.06) inset;
   --aic-row-hover: rgba(255, 255, 255, 0.075);
-  --aic-text-primary: #f4f4f6;
+  --aic-text-primary: #f4f4f5;
   --aic-text-secondary: #a1a1aa;
   --aic-text-muted: #71717a;
-  --aic-divider: rgba(255, 255, 255, 0.08);
-  --aic-accent: #3b82f6;
-  --aic-submit-bg: #f4f4f6;
-  --aic-submit-fg: #141418;
-  --aic-submit-disabled-bg: #2a2a32;
-  --aic-submit-disabled-fg: #63636e;
+  --aic-divider: rgba(255, 255, 255, 0.09);
+  --aic-accent: #8ab4f8;
+  --aic-submit-bg: #f4f4f5;
+  --aic-submit-fg: #000000;
+  --aic-submit-disabled-bg: #222222;
+  --aic-submit-disabled-fg: #666666;
   --aic-input-bg: rgba(255, 255, 255, 0.05);
 }
 

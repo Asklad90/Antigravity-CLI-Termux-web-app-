@@ -130,7 +130,7 @@ export function MessageItem({
               ) : (
                 <div
                   key={att.id}
-                  className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#F3F5F8] dark:bg-[#1A1D24] border border-black/[0.06] dark:border-white/[0.08] text-xs text-[#3C4043] dark:text-[#C4C7C5]"
+                  className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#F3F5F8] dark:bg-[#141414] border border-black/[0.06] dark:border-white/[0.09] text-xs text-[#3C4043] dark:text-[#C4C7C5]"
                 >
                   <FileText className="w-4 h-4 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]" />
                   <span className="truncate max-w-[180px] font-mono">{att.name}</span>
@@ -141,12 +141,12 @@ export function MessageItem({
         )}
 
         {editing ? (
-          <div className="w-full max-w-[92%] sm:max-w-[82%] rounded-2xl bg-[#F3F5F8] dark:bg-[#1B1E25] border border-[#1A73E8]/40 dark:border-[#4C8DF6]/40 p-3">
+          <div className="w-full max-w-[92%] sm:max-w-[82%] rounded-2xl bg-[#F3F5F8] dark:bg-[#141414] border border-[#1A73E8]/40 dark:border-[#4C8DF6]/40 p-3">
             <textarea
               value={editDraft}
               onChange={(e) => setEditDraft(e.target.value)}
               rows={3}
-              className="w-full bg-transparent text-[15px] leading-relaxed text-[#111318] dark:text-[#E8EAED] focus:outline-none resize-none"
+              className="w-full bg-transparent text-[15px] leading-relaxed text-[#111318] dark:text-[#EDEDED] focus:outline-none resize-none"
               autoFocus
             />
             <div className="flex items-center justify-end gap-2 mt-2">
@@ -163,7 +163,7 @@ export function MessageItem({
               <button
                 type="button"
                 onClick={handleSaveEdit}
-                className="min-h-[40px] px-4 rounded-xl text-sm font-medium bg-[#1A73E8] dark:bg-[#4C8DF6] text-white dark:text-[#0B0D11] hover:opacity-90 cursor-pointer"
+                className="min-h-[40px] px-4 rounded-xl text-sm font-medium bg-[#1A73E8] dark:bg-[#8AB4F8] text-white dark:text-black hover:opacity-90 cursor-pointer"
               >
                 Update
               </button>
@@ -184,7 +184,7 @@ export function MessageItem({
                 <Pencil className="w-4 h-4" />
               </button>
             )}
-            <div className="px-4 py-3 rounded-3xl rounded-br-lg bg-[#EFF3F8] dark:bg-[#1E2129] text-[#111318] dark:text-[#E8EAED] text-[15.5px] leading-relaxed whitespace-pre-wrap break-words">
+            <div className="px-4 py-3 rounded-3xl rounded-br-lg bg-[#EFF3F8] dark:bg-[#1B1B1B] text-[#111318] dark:text-[#EDEDED] text-[15.5px] leading-relaxed whitespace-pre-wrap break-words">
               {message.text}
             </div>
           </div>
@@ -352,7 +352,7 @@ export function MessageItem({
                           className="fixed inset-0 z-20"
                           onClick={() => setShowModifyMenu(false)}
                         />
-                        <div className="absolute left-0 bottom-12 z-30 w-44 py-1.5 rounded-2xl bg-white dark:bg-[#1E2128] border border-black/[0.09] dark:border-white/[0.1] shadow-xl">
+                        <div className="absolute left-0 bottom-12 z-30 w-44 py-1.5 rounded-2xl bg-white dark:bg-[#161616] border border-black/[0.09] dark:border-white/[0.12] shadow-xl">
                           {MODIFIERS.map((mod) => (
                             <button
                               key={mod.id}

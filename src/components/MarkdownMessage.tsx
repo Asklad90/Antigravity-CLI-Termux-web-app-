@@ -80,7 +80,7 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-3 rounded-2xl overflow-hidden bg-[#F3F5F8] dark:bg-[#15171C] border border-black/[0.08] dark:border-white/[0.08]">
+    <div className="my-3 rounded-2xl overflow-hidden bg-[#F3F5F8] dark:bg-[#111111] border border-black/[0.08] dark:border-white/[0.09]">
       <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-black/[0.06] dark:border-white/[0.06]">
         <span className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] truncate">
           {language || "text"}
@@ -131,7 +131,7 @@ function CodeBlock({
       </pre>
 
       {(execResult || execError) && (
-        <div className="border-t border-black/[0.08] dark:border-white/[0.08] bg-[#EAEEF3] dark:bg-[#0D0F13] px-3.5 py-2.5 text-xs font-mono">
+        <div className="border-t border-black/[0.08] dark:border-white/[0.08] bg-[#EAEEF3] dark:bg-[#080808] px-3.5 py-2.5 text-xs font-mono">
           <div className="flex items-center justify-between gap-2 mb-1.5 text-[#5F6368] dark:text-[#9AA0A6]">
             <span className="inline-flex items-center gap-1.5">
               <Terminal className="w-3.5 h-3.5" />

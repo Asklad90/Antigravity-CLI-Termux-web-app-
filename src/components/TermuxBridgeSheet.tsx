@@ -32,6 +32,7 @@ const REQUEST_EXAMPLE = `{
   "modelName": "Fable 5",
   "effort": "High",
   "autoMode": false,
+  "capabilities": ["shell", "codebase"],
   "messages": [{ "role": "user", "text": "..." }],
   "attachments": [{ "name": "app.py", "kind": "text", "textContent": "..." }],
   "profile": "antigravity-default",
@@ -151,7 +152,7 @@ export function TermuxBridgeSheet({
         onClick={onClose}
       />
 
-      <div className="relative z-10 w-full sm:max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161920] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden">
+      <div className="relative z-10 w-full sm:max-w-xl max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111111] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden">
         <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mt-3 sm:hidden shrink-0" />
 
         <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3 border-b border-black/[0.07] dark:border-white/[0.08] shrink-0">
@@ -160,7 +161,7 @@ export function TermuxBridgeSheet({
               <Terminal className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-base font-semibold text-[#111318] dark:text-[#E8EAED] truncate">
+              <h2 className="font-display text-base font-semibold text-[#111318] dark:text-[#EDEDED] truncate">
                 Termux Backend
               </h2>
               <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] truncate">
@@ -181,7 +182,7 @@ export function TermuxBridgeSheet({
 
         {/* Segmented tabs */}
         <div className="px-5 pt-3 shrink-0">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F2F4F8] dark:bg-[#0E1015]">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F2F4F8] dark:bg-[#080808]">
             {(
               [
                 { id: "connect", label: "Endpoints" },
@@ -195,8 +196,8 @@ export function TermuxBridgeSheet({
                 onClick={() => setTab(item.id)}
                 className={`min-h-[38px] rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   tab === item.id
-                    ? "bg-white dark:bg-[#1E222B] text-[#111318] dark:text-[#E8EAED] shadow-xs"
-                    : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED]"
+                    ? "bg-white dark:bg-[#1C1C1C] text-[#111318] dark:text-[#EDEDED] shadow-xs"
+                    : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#EDEDED]"
                 }`}
               >
                 {item.label}
@@ -250,7 +251,7 @@ export function TermuxBridgeSheet({
                   value={draft.url}
                   onChange={(e) => setDraft({ ...draft, url: e.target.value })}
                   placeholder="http://127.0.0.1:8787"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                 />
               </div>
 
@@ -266,7 +267,7 @@ export function TermuxBridgeSheet({
                       setDraft({ ...draft, chatPath: e.target.value })
                     }
                     placeholder="/chat"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                   />
                 </div>
 
@@ -281,7 +282,7 @@ export function TermuxBridgeSheet({
                       setDraft({ ...draft, healthPath: e.target.value })
                     }
                     placeholder="/health"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                   />
                 </div>
               </div>
@@ -298,7 +299,7 @@ export function TermuxBridgeSheet({
                       setDraft({ ...draft, execPath: e.target.value })
                     }
                     placeholder="/exec"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                   />
                 </div>
 
@@ -313,7 +314,7 @@ export function TermuxBridgeSheet({
                       setDraft({ ...draft, filesPath: e.target.value })
                     }
                     placeholder="/files"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                   />
                 </div>
               </div>
@@ -330,7 +331,7 @@ export function TermuxBridgeSheet({
                       setDraft({ ...draft, cliCmd: e.target.value })
                     }
                     placeholder="antigravity"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                   />
                 </div>
 
@@ -343,7 +344,7 @@ export function TermuxBridgeSheet({
                     value={draft.cwd}
                     onChange={(e) => setDraft({ ...draft, cwd: e.target.value })}
                     placeholder="~/projects"
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                   />
                 </div>
               </div>
@@ -357,7 +358,7 @@ export function TermuxBridgeSheet({
                   value={draft.token}
                   onChange={(e) => setDraft({ ...draft, token: e.target.value })}
                   placeholder="Sent as Authorization: Bearer <token>"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                 />
               </div>
 
@@ -373,7 +374,7 @@ export function TermuxBridgeSheet({
                 <button
                   type="button"
                   onClick={handleSaveOnly}
-                  className="min-h-[46px] px-4 rounded-xl bg-[#F2F4F8] dark:bg-[#20242D] text-[#111318] dark:text-[#E8EAED] text-sm font-medium hover:bg-[#E7ECF4] dark:hover:bg-[#282D38] transition-colors cursor-pointer"
+                  className="min-h-[46px] px-4 rounded-xl bg-[#F2F4F8] dark:bg-[#1C1C1C] text-[#111318] dark:text-[#E8EAED] text-sm font-medium hover:bg-[#E7ECF4] dark:hover:bg-[#262626] transition-colors cursor-pointer"
                 >
                   Save
                 </button>
@@ -405,7 +406,7 @@ export function TermuxBridgeSheet({
                     <span>{copiedId === "req" ? "Copied" : "Copy"}</span>
                   </button>
                 </div>
-                <pre className="p-3 rounded-xl bg-[#F3F5F8] dark:bg-[#0D0F13] border border-black/[0.06] dark:border-white/[0.08] font-mono text-xs overflow-x-auto text-[#1F2328] dark:text-[#E2E6EC]">
+                <pre className="p-3 rounded-xl bg-[#F3F5F8] dark:bg-[#0A0A0A] border border-black/[0.06] dark:border-white/[0.08] font-mono text-xs overflow-x-auto text-[#1F2328] dark:text-[#E2E6EC]">
                   {REQUEST_EXAMPLE}
                 </pre>
               </div>
@@ -428,7 +429,7 @@ export function TermuxBridgeSheet({
                     <span>{copiedId === "sse" ? "Copied" : "Copy"}</span>
                   </button>
                 </div>
-                <pre className="p-3 rounded-xl bg-[#F3F5F8] dark:bg-[#0D0F13] border border-black/[0.06] dark:border-white/[0.08] font-mono text-xs overflow-x-auto text-[#1F2328] dark:text-[#E2E6EC]">
+                <pre className="p-3 rounded-xl bg-[#F3F5F8] dark:bg-[#0A0A0A] border border-black/[0.06] dark:border-white/[0.08] font-mono text-xs overflow-x-auto text-[#1F2328] dark:text-[#E2E6EC]">
                   {SSE_RESPONSE_EXAMPLE}
                 </pre>
               </div>
@@ -451,12 +452,12 @@ export function TermuxBridgeSheet({
                     <span>{copiedId === "json" ? "Copied" : "Copy"}</span>
                   </button>
                 </div>
-                <pre className="p-3 rounded-xl bg-[#F3F5F8] dark:bg-[#0D0F13] border border-black/[0.06] dark:border-white/[0.08] font-mono text-xs overflow-x-auto text-[#1F2328] dark:text-[#E2E6EC]">
+                <pre className="p-3 rounded-xl bg-[#F3F5F8] dark:bg-[#0A0A0A] border border-black/[0.06] dark:border-white/[0.08] font-mono text-xs overflow-x-auto text-[#1F2328] dark:text-[#E2E6EC]">
                   {JSON_RESPONSE_EXAMPLE}
                 </pre>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#F4F6FA] dark:bg-[#101319] border border-black/[0.06] dark:border-white/[0.07] text-xs space-y-1.5 text-[#4A4E54] dark:text-[#A8AEB8]">
+              <div className="p-3.5 rounded-2xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.06] dark:border-white/[0.08] text-xs space-y-1.5 text-[#4A4E54] dark:text-[#A8AEB8]">
                 <p className="font-medium text-[#111318] dark:text-[#E8EAED]">
                   Optional helper endpoints
                 </p>
@@ -486,7 +487,7 @@ export function TermuxBridgeSheet({
                       value={shellCmd}
                       onChange={(e) => setShellCmd(e.target.value)}
                       placeholder="git status -s"
-                      className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0E1015] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
+                      className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#F4F6FA] dark:bg-[#0A0A0A] border border-black/[0.08] dark:border-white/[0.1] text-sm font-mono text-[#111318] dark:text-[#E8EAED] focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#4C8DF6]"
                     />
                     <button
                       type="submit"
@@ -510,7 +511,7 @@ export function TermuxBridgeSheet({
                         key={preset}
                         type="button"
                         onClick={() => setShellCmd(preset)}
-                        className="min-h-[34px] px-3 rounded-lg bg-[#F2F4F8] dark:bg-[#20242D] text-xs font-mono text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-[#E6EBF3] dark:hover:bg-[#282D38] cursor-pointer"
+                        className="min-h-[34px] px-3 rounded-lg bg-[#F2F4F8] dark:bg-[#1C1C1C] text-xs font-mono text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-[#E6EBF3] dark:hover:bg-[#262626] cursor-pointer"
                       >
                         {preset}
                       </button>
@@ -526,7 +527,7 @@ export function TermuxBridgeSheet({
               )}
 
               {shellOutput && (
-                <div className="rounded-2xl bg-[#F3F5F8] dark:bg-[#0D0F13] border border-black/[0.07] dark:border-white/[0.08] overflow-hidden">
+                <div className="rounded-2xl bg-[#F3F5F8] dark:bg-[#0A0A0A] border border-black/[0.07] dark:border-white/[0.08] overflow-hidden">
                   <div className="px-3.5 py-2 border-b border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6]">
                     <span>Output</span>
                     <span

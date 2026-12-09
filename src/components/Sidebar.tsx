@@ -10,8 +10,8 @@ import {
   Inbox,
   LayoutGrid,
   MessageSquare,
+  Monitor,
   MoreHorizontal,
-  PanelTop,
   Pencil,
   Pin,
   Plus,
@@ -19,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ChatSession, CliProfile } from "../types";
+import { AntigravityMark } from "./AntigravityMark";
 import { ThinkingOrb, type OrbLook } from "./ui/thinking-orbs";
 import { LiquidToggle, NimbusToggleIcons } from "./ui/liquid-glass-toggle";
 import {
@@ -41,6 +42,8 @@ interface SidebarProps {
   bridgeCwd?: string;
   theme: "dark" | "light";
   orbPresetId: ThinkingOrbPresetId;
+  activeTab: "chat" | "preview";
+  onSelectTab: (tab: "chat" | "preview") => void;
   onNewChat: () => void;
   onSelectSession: (id: string) => void;
   onSelectProfile: (profileId: string) => void;
@@ -67,6 +70,8 @@ export function Sidebar({
   bridgeCwd,
   theme,
   orbPresetId,
+  activeTab,
+  onSelectTab,
   onNewChat,
   onSelectSession,
   onSelectProfile,
@@ -122,13 +127,13 @@ export function Sidebar({
 
   const sidebarCard = (
     <div
-      className="h-full flex flex-col rounded-[28px] overflow-hidden bg-white/80 dark:bg-[#151821]/84 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.11] shadow-[0_20px_50px_-18px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[0_24px_56px_-18px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.09)]"
+      className="h-full flex flex-col rounded-[28px] overflow-hidden bg-white/80 dark:bg-[#101010]/88 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.11] shadow-[0_20px_50px_-18px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[0_24px_56px_-18px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.08)]"
     >
       {/* Top workspace header */}
       <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-[11px] bg-black/[0.055] dark:bg-white/[0.08] flex items-center justify-center text-[#111318] dark:text-[#F1F3F6] shrink-0">
-            <PanelTop className="w-[18px] h-[18px]" strokeWidth={1.7} />
+            <AntigravityMark className="w-[22px] h-[22px]" />
           </div>
           <span className="font-display text-[15.5px] font-semibold tracking-[-0.015em] text-[#111318] dark:text-[#F1F3F6] truncate">
             Antigravity
@@ -173,11 +178,12 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => {
+              onSelectTab("chat");
               onNewChat();
               onCloseMobile();
             }}
             className={`w-full min-h-[42px] px-3 rounded-full flex items-center justify-between gap-2.5 text-[14.5px] transition-colors cursor-pointer ${
-              activeSessionId === null
+              activeTab === "chat" && activeSessionId === null
                 ? "bg-black/[0.06] dark:bg-white/[0.09] font-semibold text-[#111318] dark:text-[#F5F7FA]"
                 : "font-normal text-[#1F2328] dark:text-[#D5D9E0] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
             }`}
@@ -186,7 +192,32 @@ export function Sidebar({
               <Home className="w-[17px] h-[17px] shrink-0" strokeWidth={1.65} />
               <span className="truncate">Home</span>
             </span>
-            {activeSessionId === null && (
+            {activeTab === "chat" && activeSessionId === null && (
+              <span
+                aria-hidden="true"
+                className="w-[5px] h-[5px] rounded-full bg-[#111318] dark:bg-[#F5F7FA] shrink-0 mr-0.5"
+              />
+            )}
+          </button>
+
+          {/* Preview */}
+          <button
+            type="button"
+            onClick={() => {
+              onSelectTab("preview");
+              onCloseMobile();
+            }}
+            className={`w-full min-h-[42px] px-3 rounded-full flex items-center justify-between gap-2.5 text-[14.5px] transition-colors cursor-pointer ${
+              activeTab === "preview"
+                ? "bg-black/[0.06] dark:bg-white/[0.09] font-semibold text-[#111318] dark:text-[#F5F7FA]"
+                : "font-normal text-[#1F2328] dark:text-[#D5D9E0] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <span className="inline-flex items-center gap-3 min-w-0">
+              <Monitor className="w-[17px] h-[17px] shrink-0" strokeWidth={1.65} />
+              <span className="truncate">Preview</span>
+            </span>
+            {activeTab === "preview" && (
               <span
                 aria-hidden="true"
                 className="w-[5px] h-[5px] rounded-full bg-[#111318] dark:bg-[#F5F7FA] shrink-0 mr-0.5"
@@ -306,7 +337,8 @@ export function Sidebar({
                   </p>
                 ) : (
                   filteredSessions.map((session) => {
-                    const isActive = session.id === activeSessionId;
+                    const isActive =
+                      activeTab === "chat" && session.id === activeSessionId;
                     const isRenaming = renamingId === session.id;
                     const isMenuOpen = menuSessionId === session.id;
 
@@ -326,7 +358,7 @@ export function Sidebar({
                               onChange={(e) => setRenameDraft(e.target.value)}
                               onBlur={() => commitRename(session.id)}
                               autoFocus
-                              className="flex-1 min-h-[34px] px-3 rounded-full bg-white/90 dark:bg-[#0E1015] border border-black/[0.18] dark:border-white/[0.2] text-[13.5px] text-[#111318] dark:text-[#E8EAED] focus:outline-none"
+                              className="flex-1 min-h-[34px] px-3 rounded-full bg-white/90 dark:bg-[#0A0A0A] border border-black/[0.18] dark:border-white/[0.2] text-[13.5px] text-[#111318] dark:text-[#EDEDED] focus:outline-none"
                             />
                             <button
                               type="submit"
@@ -390,7 +422,7 @@ export function Sidebar({
                               className="fixed inset-0 z-20"
                               onClick={() => setMenuSessionId(null)}
                             />
-                            <div className="absolute right-2 top-10 z-30 w-44 py-1.5 rounded-2xl bg-white/95 dark:bg-[#1C2029]/95 backdrop-blur-xl border border-black/[0.09] dark:border-white/[0.11] shadow-xl">
+                            <div className="absolute right-2 top-10 z-30 w-44 py-1.5 rounded-2xl bg-white/95 dark:bg-[#161616]/95 backdrop-blur-xl border border-black/[0.09] dark:border-white/[0.12] shadow-xl">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -558,7 +590,7 @@ export function Sidebar({
               {bridgeConnected && (
                 <span
                   aria-label="Connected"
-                  className="absolute right-0 bottom-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#151821]"
+                  className="absolute right-0 bottom-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#101010]"
                 />
               )}
             </div>

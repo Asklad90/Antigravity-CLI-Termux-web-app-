@@ -54,7 +54,7 @@ const NT_CSS = `
 .nimbus-toggle{--t-tint:rgba(255,255,255,.18);--t-rim:rgba(255,255,255,.8);--t-ico-off:#E89A12;--t-ico-on:#0B132B;
   position:relative;display:inline-block;flex:none;padding:0;margin:0;border:0;background:none;border-radius:999px;cursor:pointer;isolation:isolate;
   vertical-align:middle;touch-action:pan-y;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;outline:none}
-.nimbus-toggle[data-tone="dark"]{--t-tint:rgba(10,18,40,.32);--t-rim:rgba(255,255,255,.3);--t-ico-off:#FFC24A;--t-ico-on:#EAF4FF}
+.nimbus-toggle[data-tone="dark"]{--t-tint:rgba(24,24,24,.6);--t-rim:rgba(255,255,255,.26);--t-ico-off:#FFC24A;--t-ico-on:#EAF4FF}
 .nimbus-toggle:focus-visible{outline:2px solid #00A2FF;outline-offset:3px}
 .nimbus-toggle:disabled{opacity:.45;cursor:not-allowed}
 .nt-glass{position:absolute;inset:0;border-radius:inherit;z-index:-2;overflow:hidden;background:var(--t-tint);

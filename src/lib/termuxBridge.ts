@@ -407,6 +407,7 @@ export async function streamTermuxChat(params: {
   modelName?: string;
   effort?: "Low" | "Medium" | "High" | "Max";
   autoMode?: boolean;
+  capabilities?: string[];
   modifier?: ResponseModifier;
   config: TermuxBridgeConfig;
   signal?: AbortSignal;
@@ -447,6 +448,7 @@ export async function streamTermuxChat(params: {
     modelName: params.modelName,
     effort: params.effort,
     autoMode: Boolean(params.autoMode),
+    capabilities: params.capabilities && params.capabilities.length > 0 ? params.capabilities : undefined,
     thinkingLevel: params.thinkingLevel,
     enableSearch: params.enableSearch,
     modifier: params.modifier,

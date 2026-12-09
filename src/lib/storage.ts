@@ -189,3 +189,47 @@ export function exportSessionAsMarkdown(session: ChatSession): string {
     .join("\n---\n\n");
   return header + body;
 }
+
+const PREVIEW_HISTORY_KEY = "antigravity_mobile_preview_history_v1";
+const PREVIEW_ACTIVE_KEY = "antigravity_mobile_preview_active_v1";
+
+export function loadPreviewHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(PREVIEW_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((u): u is string => typeof u === "string" && u.trim().length > 0).slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+export function savePreviewHistory(urls: string[]): void {
+  try {
+    localStorage.setItem(PREVIEW_HISTORY_KEY, JSON.stringify(urls.slice(0, 12)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadActivePreviewUrl(): string {
+  try {
+    return localStorage.getItem(PREVIEW_ACTIVE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveActivePreviewUrl(url: string): void {
+  try {
+    if (url) {
+      localStorage.setItem(PREVIEW_ACTIVE_KEY, url);
+    } else {
+      localStorage.removeItem(PREVIEW_ACTIVE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+

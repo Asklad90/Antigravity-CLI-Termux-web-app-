@@ -36,8 +36,11 @@ import { Sidebar } from "./components/Sidebar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { MessageItem } from "./components/MessageItem";
 import { TermuxBridgeSheet } from "./components/TermuxBridgeSheet";
+import { PreviewPanel } from "./components/PreviewPanel";
+import { extractLocalUrlsFromMessages } from "./lib/preview";
 import AIComposer, {
   type AIComposerSubmission,
+  type AntigravityCapabilityId,
   type ComposerMode,
   type EffortLevel,
 } from "./components/ui/ai-prompt-composer-with-model-selector";
@@ -154,6 +157,7 @@ interface LastSubmissionMeta {
   modelName: string;
   effort: EffortLevel;
   autoMode: boolean;
+  capabilities?: AntigravityCapabilityId[];
 }
 
 export default function App() {
@@ -167,10 +171,19 @@ export default function App() {
     CLI_PROFILES[0].id
   );
 
-  // Layout drawers
+  // Active top-level workspace tab & layout drawers
+  const [activeTab, setActiveTab] = useState<"chat" | "preview">("chat");
+  const [hasOpenedPreview, setHasOpenedPreview] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [bridgeSheetOpen, setBridgeSheetOpen] = useState(false);
+
+  const handleSelectTab = useCallback((tab: "chat" | "preview") => {
+    setActiveTab(tab);
+    if (tab === "preview") {
+      setHasOpenedPreview(true);
+    }
+  }, []);
 
   // Last composer routing metadata (used for regenerate / edit / starter prompts)
   const [lastMeta, setLastMeta] = useState<LastSubmissionMeta>({
@@ -307,12 +320,15 @@ export default function App() {
           profileId: profile.id,
           systemInstruction: profile.systemInstruction,
           thinkingLevel: effortToThinking(meta.effort),
-          enableSearch: profile.defaultSearch,
+          enableSearch:
+            profile.defaultSearch ||
+            Boolean(meta.capabilities?.includes("deep_research")),
           mode: meta.mode,
           modelId: meta.modelId,
           modelName: meta.modelName,
           effort: meta.effort,
           autoMode: meta.autoMode,
+          capabilities: meta.capabilities,
           modifier,
           config: bridgeConfig,
           signal: controller.signal,
@@ -521,6 +537,7 @@ export default function App() {
         modelName: submission.modelName,
         effort: submission.effort,
         autoMode: submission.autoMode,
+        capabilities: submission.capabilities,
       });
     },
     [dispatchMessage]
@@ -665,12 +682,14 @@ export default function App() {
       abortControllerRef.current?.abort();
     }
     setActiveSessionId(null);
+    setActiveTab("chat");
   };
 
   const handleSelectProfile = (profileId: string) => {
     const profile = CLI_PROFILES.find((p) => p.id === profileId);
     if (!profile) return;
     setActiveProfileId(profile.id);
+    setActiveTab("chat");
     if (activeSession && activeSession.messages.length > 0) {
       setActiveSessionId(null);
     }
@@ -701,12 +720,16 @@ export default function App() {
 
   const bridgeConnected = Boolean(bridgeHealth?.ok);
   const messages = activeSession?.messages || [];
+  const chatPreviewUrls = useMemo(
+    () => extractLocalUrlsFromMessages(messages),
+    [messages]
+  );
   const lastAssistantId = [...messages]
     .reverse()
     .find((m) => m.role === "model")?.id;
 
   return (
-    <div className="h-dvh w-full flex overflow-hidden bg-white dark:bg-[#0E0F12] text-[#111318] dark:text-[#E8EAED]">
+    <div className="h-dvh w-full flex overflow-hidden bg-white dark:bg-black text-[#111318] dark:text-[#EDEDED]">
       <Sidebar
         openMobile={mobileSidebarOpen}
         openDesktop={desktopSidebarOpen}
@@ -721,10 +744,13 @@ export default function App() {
         bridgeCwd={bridgeHealth?.cwd || bridgeConfig.cwd}
         theme={theme}
         orbPresetId={orbPresetId}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
         onNewChat={handleNewChat}
         onSelectSession={(id) => {
           if (isGenerating) abortControllerRef.current?.abort();
           setActiveSessionId(id);
+          setActiveTab("chat");
         }}
         onSelectProfile={handleSelectProfile}
         onRenameSession={(id, title) =>
@@ -747,9 +773,9 @@ export default function App() {
         onChangeOrbPreset={setOrbPresetId}
       />
 
-      {/* Main chat stage */}
+      {/* Main workspace stage */}
       <div className="flex-1 flex flex-col min-w-0 h-full relative">
-        <header className="h-14 shrink-0 px-2 sm:px-4 pt-safe flex items-center justify-between gap-2 border-b border-black/[0.06] dark:border-white/[0.06] bg-white/90 dark:bg-[#0E0F12]/90 backdrop-blur-md z-20">
+        <header className="h-14 shrink-0 px-2 sm:px-4 pt-safe flex items-center justify-between gap-2 border-b border-black/[0.06] dark:border-white/[0.07] bg-white/90 dark:bg-black/90 backdrop-blur-md z-20">
           <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
@@ -766,17 +792,51 @@ export default function App() {
               <Menu className="w-5 h-5" />
             </button>
 
-            <span className="px-1.5 font-display text-base font-semibold tracking-tight text-[#111318] dark:text-[#E8EAED] whitespace-nowrap shrink-0">
+            <span className="hidden min-[400px]:inline px-1.5 font-display text-[15px] sm:text-base font-semibold tracking-tight text-[#111318] dark:text-[#E8EAED] whitespace-nowrap shrink-0">
               Antigravity
             </span>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          {/* Chat / Preview segmented tab switcher */}
+          <div
+            role="tablist"
+            aria-label="Workspace view"
+            className="inline-flex items-center p-0.5 rounded-full bg-black/[0.045] dark:bg-white/[0.08] border border-black/[0.05] dark:border-white/[0.07] shrink-0"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "chat"}
+              onClick={() => handleSelectTab("chat")}
+              className={`h-8 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === "chat"
+                  ? "bg-white dark:bg-[#1E1E1E] text-[#111318] dark:text-[#F5F7FA] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                  : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED]"
+              }`}
+            >
+              Chat
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "preview"}
+              onClick={() => handleSelectTab("preview")}
+              className={`h-8 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === "preview"
+                  ? "bg-white dark:bg-[#1E1E1E] text-[#111318] dark:text-[#F5F7FA] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                  : "text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED]"
+              }`}
+            >
+              Preview
+            </button>
+          </div>
+
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setBridgeSheetOpen(true)}
               aria-label="Configure Termux backend"
-              className="min-h-[44px] px-3 rounded-full flex items-center gap-1.5 text-xs font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] min-w-[44px] md:px-3 rounded-full flex items-center justify-center gap-1.5 text-xs font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Terminal
                 className={`w-4 h-4 ${
@@ -785,72 +845,96 @@ export default function App() {
                     : "text-[#5F6368] dark:text-[#9AA0A6]"
                 }`}
               />
-              <span>{bridgeConnected ? "Connected" : "Backend"}</span>
+              <span className="hidden md:inline">
+                {bridgeConnected ? "Connected" : "Backend"}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={handleNewChat}
               aria-label="New chat"
-              className="min-h-[44px] min-w-[44px] sm:px-3.5 rounded-full flex items-center justify-center gap-2 text-sm font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[44px] min-w-[44px] md:px-3.5 rounded-full flex items-center justify-center gap-2 text-sm font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <SquarePen className="w-4 h-4" />
-              <span className="hidden sm:inline">New chat</span>
+              <span className="hidden md:inline">New chat</span>
             </button>
           </div>
         </header>
 
-        <main
-          ref={scrollContainerRef}
-          onScroll={handleScroll}
-          className="flex-1 overflow-y-auto chat-scroll flex flex-col"
+        {/* Chat view */}
+        <div
+          className={
+            activeTab === "chat"
+              ? "flex-1 min-h-0 flex flex-col relative"
+              : "hidden"
+          }
         >
-          {messages.length === 0 ? (
-            <WelcomeScreen />
-          ) : (
-            <div className="w-full max-w-3xl mx-auto px-3.5 sm:px-6 pt-4 pb-6 space-y-2">
-              {messages.map((msg) => (
-                <MessageItem
-                  key={msg.id}
-                  message={msg}
-                  isLastAssistant={msg.id === lastAssistantId}
-                  isGenerating={isGenerating}
-                  bridgeConfig={bridgeConfig}
-                  bridgeConnected={bridgeConnected}
-                  onCopyText={handleCopyText}
-                  onRegenerate={handleRegenerate}
-                  onModify={handleModify}
-                  onEditUserMessage={handleEditUserMessage}
-                  onOpenBridge={() => setBridgeSheetOpen(true)}
-                />
-              ))}
-            </div>
-          )}
-        </main>
-
-        {showScrollDown && messages.length > 0 && (
-          <button
-            type="button"
-            onClick={() => scrollToBottom(true)}
-            aria-label="Scroll to latest message"
-            className="absolute right-4 sm:right-8 bottom-32 z-20 h-11 w-11 rounded-full bg-white dark:bg-[#1E2129] border border-black/[0.1] dark:border-white/[0.12] shadow-lg flex items-center justify-center text-[#111318] dark:text-[#E8EAED] hover:bg-[#F3F5F8] dark:hover:bg-[#262A34] transition-colors cursor-pointer"
+          <main
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="flex-1 overflow-y-auto chat-scroll flex flex-col"
           >
-            <ArrowDown className="w-4 h-4" />
-          </button>
-        )}
+            {messages.length === 0 ? (
+              <WelcomeScreen />
+            ) : (
+              <div className="w-full max-w-3xl mx-auto px-3.5 sm:px-6 pt-4 pb-6 space-y-2">
+                {messages.map((msg) => (
+                  <MessageItem
+                    key={msg.id}
+                    message={msg}
+                    isLastAssistant={msg.id === lastAssistantId}
+                    isGenerating={isGenerating}
+                    bridgeConfig={bridgeConfig}
+                    bridgeConnected={bridgeConnected}
+                    onCopyText={handleCopyText}
+                    onRegenerate={handleRegenerate}
+                    onModify={handleModify}
+                    onEditUserMessage={handleEditUserMessage}
+                    onOpenBridge={() => setBridgeSheetOpen(true)}
+                  />
+                ))}
+              </div>
+            )}
+          </main>
 
-        <AIComposer
-          embedded
-          initialTheme={theme}
-          showUpgradeBanner={false}
-          showWalkthroughControl={false}
-          isGenerating={isGenerating}
-          onStop={handleStop}
-          bridgeConfig={bridgeConfig}
-          bridgeConnected={bridgeConnected}
-          onOpenBridge={() => setBridgeSheetOpen(true)}
-          onSubmit={handleComposerSubmit}
-        />
+          {showScrollDown && messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => scrollToBottom(true)}
+              aria-label="Scroll to latest message"
+              className="absolute right-4 sm:right-8 bottom-32 z-20 h-11 w-11 rounded-full bg-white dark:bg-[#161616] border border-black/[0.1] dark:border-white/[0.12] shadow-lg flex items-center justify-center text-[#111318] dark:text-[#EDEDED] hover:bg-[#F3F5F8] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+            >
+              <ArrowDown className="w-4 h-4" />
+            </button>
+          )}
+
+          <AIComposer
+            embedded
+            initialTheme={theme}
+            showUpgradeBanner={false}
+            showWalkthroughControl={false}
+            isGenerating={isGenerating}
+            onStop={handleStop}
+            bridgeConfig={bridgeConfig}
+            bridgeConnected={bridgeConnected}
+            onOpenBridge={() => setBridgeSheetOpen(true)}
+            onSubmit={handleComposerSubmit}
+          />
+        </div>
+
+        {/* Preview view — mounted on first open and kept alive when switching back to Chat */}
+        {hasOpenedPreview && (
+          <div
+            className={
+              activeTab === "preview"
+                ? "flex-1 min-h-0 flex flex-col overflow-hidden"
+                : "hidden"
+            }
+          >
+            <PreviewPanel chatUrls={chatPreviewUrls} onNotify={showToast} />
+          </div>
+        )}
       </div>
 
       <TermuxBridgeSheet
@@ -866,7 +950,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#111318] dark:bg-[#E8EAED] text-white dark:text-[#0E0F12] text-xs font-medium shadow-lg whitespace-nowrap"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#111318] dark:bg-[#EDEDED] text-white dark:text-black text-xs font-medium shadow-lg whitespace-nowrap"
         >
           {toast}
         </div>
