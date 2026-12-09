@@ -250,10 +250,6 @@ export function resolveModelSlugSync(params: {
   autoMode?: boolean;
   cliCmd?: string;
 }): string | undefined {
-  if (!cachedFromLiveCli || Date.now() - cachedAt >= CACHE_TTL_MS) {
-    warmModelsCache(params.cliCmd);
-  }
-
   if (params.autoMode) {
     return undefined;
   }

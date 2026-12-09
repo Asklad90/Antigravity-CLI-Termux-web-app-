@@ -32,12 +32,11 @@ const config = loadServerConfig();
 const sessions = new SessionStore(config.sessionsFile);
 const workerPool = new AgyWorkerPool();
 
-// Warm model list + one standby agy worker in the background on startup
+// Warm one standby agy worker in the background on startup (no competing subprocesses)
 const DEFAULT_STANDBY_MODEL =
-  (process.env.DEFAULT_MODEL || "gemini-4-carbon-medium").trim();
+  (process.env.DEFAULT_MODEL || "gemini-4-carbon-low").trim();
 
 function prewarmDefaults(): void {
-  warmModelsCache(config.defaultCliCmd);
   const { binary } = resolveAgyBinary(config.defaultCliCmd);
   if (binary) {
     workerPool.prewarmStandby({

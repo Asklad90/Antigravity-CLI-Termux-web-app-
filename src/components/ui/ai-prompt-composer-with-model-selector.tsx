@@ -131,7 +131,7 @@ const INITIAL_MODELS: ModelOption[] = [
   {
     id: 'gemini-4-carbon',
     name: 'Gemini 4 Carbon',
-    effort: 'Medium',
+    effort: 'Low',
     provider: 'spark',
     isFav: true,
     efforts: ['Low', 'Medium', 'High'],

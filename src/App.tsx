@@ -194,7 +194,7 @@ export default function App() {
     mode: "Build",
     modelId: "gemini-4-carbon",
     modelName: "Gemini 4 Carbon",
-    effort: "Medium",
+    effort: "Low",
     autoMode: false,
   });
   const [isGenerating, setIsGenerating] = useState(false);

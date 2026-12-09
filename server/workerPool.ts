@@ -352,14 +352,6 @@ export class AgyWorkerPool {
       this.standbyWorker = null;
       this.evictIfFull();
       this.sessionWorkers.set(sessionId, claimed);
-      // Pre-warm the next standby worker asynchronously
-      if (this.standbySpec) {
-        setTimeout(() => {
-          if (this.standbySpec && !this.standbyWorker) {
-            this.prewarmStandby(this.standbySpec);
-          }
-        }, 500).unref();
-      }
       return { worker: claimed, wasWarm: claimed.ready };
     }
 
@@ -379,6 +371,20 @@ export class AgyWorkerPool {
       existing.kill();
       this.sessionWorkers.delete(sessionId);
     }
+  }
+
+  /**
+   * Replenishes the standby worker ONLY when no active chat turn is running,
+   * avoiding CPU/IPC contention on Termux during user prompts.
+   */
+  ensureStandbyWhenIdle(): void {
+    if (!this.standbySpec || (this.standbyWorker && !this.standbyWorker.dead)) {
+      return;
+    }
+    for (const worker of this.sessionWorkers.values()) {
+      if (worker.isBusy) return;
+    }
+    this.prewarmStandby(this.standbySpec);
   }
 
   stats(): { warmSessions: number; standbyReady: boolean } {

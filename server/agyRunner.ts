@@ -581,4 +581,7 @@ export async function runAgyChatTurn(params: {
     workerPool.evictSession(sessionId);
     await runOnPool(undefined, true);
   }
+
+  // Replenish standby worker only after the turn finishes so it never contends with active replies
+  setTimeout(() => workerPool.ensureStandbyWhenIdle(), 800).unref();
 }
