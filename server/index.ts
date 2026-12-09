@@ -20,6 +20,8 @@ import {
   runAgyRemoteControl,
   scheduleServerRestart,
 } from "./control.ts";
+import { listInstalledSkills } from "./skills.ts";
+import { getUsageData, warmUsageCache } from "./usage.ts";
 
 const SERVER_STARTED_AT = Date.now();
 
@@ -452,6 +454,37 @@ app.post("/control/restart-server", requireAuth, (_req: Request, res: Response) 
   scheduleServerRestart(projectRoot, config);
 });
 
+// GET /skills — lists installed, workspace, and built-in Antigravity skills
+app.get("/skills", requireAuth, (req: Request, res: Response) => {
+  try {
+    const cwdParam = typeof req.query.cwd === "string" ? req.query.cwd : "";
+    const targetCwd = expandHomePath(cwdParam, config.defaultCwd);
+    const result = listInstalledSkills(targetCwd);
+    res.json(result);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to list installed skills.";
+    res.status(500).json({ ok: false, error: msg });
+  }
+});
+
+// GET /usage — returns live Antigravity account quota + local usage activity
+app.get("/usage", requireAuth, async (req: Request, res: Response) => {
+  try {
+    const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+    const cliCmd =
+      typeof req.query.cliCmd === "string" ? req.query.cliCmd : undefined;
+    const result = await getUsageData({
+      cliCmd,
+      forceRefresh,
+      bridgeSessionsCount: sessions.size(),
+    });
+    res.json(result);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to load usage data.";
+    res.status(500).json({ ok: false, error: msg });
+  }
+});
+
 // Serve built frontend bundle when dist/ exists (single-port Termux convenience!)
 if (fs.existsSync(path.join(distDir, "index.html"))) {
   app.use(express.static(distDir));
@@ -464,7 +497,9 @@ if (fs.existsSync(path.join(distDir, "index.html"))) {
       req.path.startsWith("/files") ||
       req.path.startsWith("/file") ||
       req.path.startsWith("/sessions") ||
-      req.path.startsWith("/control")
+      req.path.startsWith("/control") ||
+      req.path.startsWith("/skills") ||
+      req.path.startsWith("/usage")
     ) {
       next();
       return;
@@ -489,4 +524,6 @@ app.listen(config.port, config.host, () => {
   console.log(`  Prewarm:  ${DEFAULT_STANDBY_MODEL} standby worker starting...`);
   console.log("");
   prewarmDefaults();
+  // Gently warm usage quota cache shortly after boot so opening Usage feels instant
+  setTimeout(() => warmUsageCache(config.defaultCliCmd), 4000).unref();
 });

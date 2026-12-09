@@ -3,10 +3,12 @@ import type {
   ChatMessage,
   GroundingSource,
   ResponseModifier,
+  SkillsListResponse,
   TermuxBridgeConfig,
   TermuxFileEntry,
   ThinkingDepth,
   ThinkingStepEvent,
+  UsageDataResponse,
 } from "../types";
 import { normalizeThinkingStepEvent } from "./thinkingSteps";
 
@@ -805,6 +807,44 @@ export async function restartTermuxBridgeServer(
   if (!response.ok) {
     const errData = await response.json().catch(() => ({}));
     throw new Error(errData.error || `Could not restart server (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function fetchInstalledSkills(
+  config: TermuxBridgeConfig
+): Promise<SkillsListResponse> {
+  const endpoint = buildUrl(toHttpBaseUrl(config.url), "/skills");
+  const query = config.cwd?.trim()
+    ? `?cwd=${encodeURIComponent(config.cwd.trim())}`
+    : "";
+  const response = await fetch(`${endpoint}${query}`, {
+    method: "GET",
+    headers: authHeaders(config.token, false),
+  });
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.error || `Failed to load skills (${response.status})`);
+  }
+  return response.json();
+}
+
+export async function fetchUsageData(
+  config: TermuxBridgeConfig,
+  options?: { refresh?: boolean }
+): Promise<UsageDataResponse> {
+  const endpoint = buildUrl(toHttpBaseUrl(config.url), "/usage");
+  const params = new URLSearchParams();
+  if (options?.refresh) params.set("refresh", "1");
+  if (config.cliCmd?.trim()) params.set("cliCmd", config.cliCmd.trim());
+  const qs = params.toString();
+  const response = await fetch(`${endpoint}${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+    headers: authHeaders(config.token, false),
+  });
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.error || `Failed to load usage data (${response.status})`);
   }
   return response.json();
 }

@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  Activity,
   ArrowLeftToLine,
   Check,
   ChevronDown,
@@ -16,16 +17,22 @@ import {
   Pencil,
   Pin,
   Plus,
+  Puzzle,
   Search,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import type { ChatSession, CliProfile } from "../types";
 import { AntigravityMark } from "./AntigravityMark";
 import { ThinkingOrb, type OrbLook } from "./ui/thinking-orbs";
 import { LiquidToggle, NimbusToggleIcons } from "./ui/liquid-glass-toggle";
+import { useLiquidGlassSpecular } from "./ui/useLiquidGlassSpecular";
 import {
+  getGlassPreset,
   getOrbPreset,
+  LIQUID_GLASS_PRESETS,
   THINKING_ORB_PRESETS,
+  type LiquidGlassPresetId,
   type ThinkingOrbPresetId,
 } from "../lib/storage";
 
@@ -43,6 +50,7 @@ interface SidebarProps {
   bridgeCwd?: string;
   theme: "dark" | "light";
   orbPresetId: ThinkingOrbPresetId;
+  glassPresetId: LiquidGlassPresetId;
   activeTab: "chat" | "preview";
   onSelectTab: (tab: "chat" | "preview") => void;
   onNewChat: () => void;
@@ -53,8 +61,12 @@ interface SidebarProps {
   onDeleteSession: (id: string) => void;
   onExportSession: (id: string) => void;
   onOpenBridge: () => void;
+  onOpenSkills: () => void;
+  onOpenUsage: () => void;
+  installedSkillsCount?: number;
   onSetTheme: (theme: "dark" | "light") => void;
   onChangeOrbPreset: (id: ThinkingOrbPresetId) => void;
+  onChangeGlassPreset: (id: LiquidGlassPresetId) => void;
 }
 
 export function Sidebar({
@@ -71,6 +83,7 @@ export function Sidebar({
   bridgeCwd,
   theme,
   orbPresetId,
+  glassPresetId,
   activeTab,
   onSelectTab,
   onNewChat,
@@ -81,18 +94,34 @@ export function Sidebar({
   onDeleteSession,
   onExportSession,
   onOpenBridge,
+  onOpenSkills,
+  onOpenUsage,
+  installedSkillsCount,
   onSetTheme,
   onChangeOrbPreset,
+  onChangeGlassPreset,
 }: SidebarProps) {
   const [query, setQuery] = useState("");
-  const [profilesExpanded, setProfilesExpanded] = useState(true);
-  const [recentExpanded, setRecentExpanded] = useState(true);
+  const [profilesExpanded, setProfilesExpanded] = useState(false);
+  const [recentExpanded, setRecentExpanded] = useState(false);
   const [menuSessionId, setMenuSessionId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [showOrbPicker, setShowOrbPicker] = useState(false);
+  const [showGlassPicker, setShowGlassPicker] = useState(false);
+
+  // Keep Profiles and Recent collapsed whenever the mobile drawer closes
+  useEffect(() => {
+    if (!openMobile) {
+      setProfilesExpanded(false);
+      setRecentExpanded(false);
+      setMenuSessionId(null);
+    }
+  }, [openMobile]);
 
   const currentOrb = getOrbPreset(orbPresetId);
+  const currentGlass = getGlassPreset(glassPresetId);
+  const sidebarGlassRef = useLiquidGlassSpecular<HTMLDivElement>();
   const isSearching = query.trim().length > 0;
 
   const filteredSessions = useMemo(() => {
@@ -128,7 +157,8 @@ export function Sidebar({
 
   const sidebarCard = (
     <div
-      className="h-full flex flex-col rounded-[28px] overflow-hidden bg-white/80 dark:bg-[#101010]/88 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.11] shadow-[0_20px_50px_-18px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[0_24px_56px_-18px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.08)]"
+      ref={sidebarGlassRef}
+      className="h-full flex flex-col rounded-[28px] overflow-hidden lg-card lg-specular"
     >
       {/* Top workspace header */}
       <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2.5 shrink-0">
@@ -433,7 +463,7 @@ export function Sidebar({
                               className="fixed inset-0 z-20"
                               onClick={() => setMenuSessionId(null)}
                             />
-                            <div className="absolute right-2 top-10 z-30 w-44 py-1.5 rounded-2xl bg-white/95 dark:bg-[#161616]/95 backdrop-blur-xl border border-black/[0.09] dark:border-white/[0.12] shadow-xl">
+                            <div className="absolute right-2 top-10 z-30 w-44 py-1.5 rounded-2xl lg-popover lg-specular">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -502,6 +532,51 @@ export function Sidebar({
         </p>
 
         <div className="space-y-1">
+          {/* Installed Skills button */}
+          <button
+            type="button"
+            onClick={() => {
+              onOpenSkills();
+              onCloseMobile();
+            }}
+            className="w-full min-h-[42px] px-3 rounded-full flex items-center justify-between gap-2 text-[14px] text-[#1F2328] dark:text-[#D5D9E0] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <Puzzle className="w-[17px] h-[17px] shrink-0" strokeWidth={1.65} />
+              <span className="truncate">Skills</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 shrink-0">
+              {typeof installedSkillsCount === "number" && installedSkillsCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.09] text-[11px] font-mono text-[#4A4E54] dark:text-[#B4BAC4]">
+                  {installedSkillsCount}
+                </span>
+              )}
+              <ChevronRight
+                className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#8E95A2]"
+                strokeWidth={1.8}
+              />
+            </span>
+          </button>
+
+          {/* Usage Data button */}
+          <button
+            type="button"
+            onClick={() => {
+              onOpenUsage();
+              onCloseMobile();
+            }}
+            className="w-full min-h-[42px] px-3 rounded-full flex items-center justify-between gap-2 text-[14px] text-[#1F2328] dark:text-[#D5D9E0] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <Activity className="w-[17px] h-[17px] shrink-0" strokeWidth={1.65} />
+              <span className="truncate">Usage</span>
+            </span>
+            <ChevronRight
+              className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#8E95A2] shrink-0"
+              strokeWidth={1.8}
+            />
+          </button>
+
           {/* Appearance row with LiquidToggle */}
           <div className="w-full min-h-[44px] px-3 rounded-full flex items-center justify-between gap-2 text-[14px] text-[#1F2328] dark:text-[#D5D9E0]">
             <div className="flex flex-col leading-tight">
@@ -522,6 +597,59 @@ export function Sidebar({
               }}
               label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             />
+          </div>
+
+          {/* Liquid glass optical preset selector */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowGlassPicker((v) => !v)}
+              className="w-full min-h-[42px] px-3 rounded-full flex items-center justify-between gap-2 text-[14px] text-[#1F2328] dark:text-[#D5D9E0] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Sparkles className="w-[17px] h-[17px] shrink-0" strokeWidth={1.65} />
+                <span>Liquid glass</span>
+              </span>
+              <span className="text-xs text-[#6B7280] dark:text-[#8E95A2]">
+                {currentGlass.label}
+              </span>
+            </button>
+
+            <AnimatePresence initial={false}>
+              {showGlassPicker && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="mt-1.5 mx-1 p-1.5 rounded-2xl bg-white/60 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] grid grid-cols-2 gap-1">
+                    {LIQUID_GLASS_PRESETS.map((preset) => {
+                      const selected = preset.id === glassPresetId;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeGlassPreset(preset.id);
+                            setShowGlassPicker(false);
+                          }}
+                          className={`min-h-[36px] px-2.5 rounded-xl flex items-center justify-between gap-1.5 text-xs font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                            selected
+                              ? "lg-thumb text-[#111318] dark:text-[#F5F7FA]"
+                              : "text-[#4A4E54] dark:text-[#B4BAC4] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                          }`}
+                        >
+                          <span className="truncate">{preset.label}</span>
+                          {selected && <Check className="w-3 h-3 shrink-0 opacity-85" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Thinking orb selector */}
@@ -593,43 +721,37 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* Bottom workspace / Termux anchor row */}
-      <div className="px-3 pt-2.5 pb-3 border-t border-black/[0.07] dark:border-white/[0.08] shrink-0">
+      {/* Bottom minimal Termux status row */}
+      <div className="px-3 pt-2 pb-2.5 border-t border-black/[0.07] dark:border-white/[0.08] shrink-0">
         <button
           type="button"
           onClick={() => {
             onOpenBridge();
             onCloseMobile();
           }}
-          className="w-full min-h-[54px] px-2 py-1.5 rounded-2xl flex items-center justify-between gap-3 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+          className="w-full min-h-[42px] px-3 rounded-full flex items-center justify-between gap-2.5 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="relative w-10 h-10 rounded-full bg-black/[0.06] dark:bg-white/[0.09] flex items-center justify-center shrink-0">
-              <span className="font-display text-[13px] font-semibold tracking-tight text-[#111318] dark:text-[#F1F3F6]">
-                AG
-              </span>
-              {bridgeConnected && (
-                <span
-                  aria-label="Connected"
-                  className="absolute right-0 bottom-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#101010]"
-                />
-              )}
-            </div>
-
-            <div className="min-w-0">
-              <div className="font-display text-[14.5px] font-semibold leading-tight text-[#111318] dark:text-[#F1F3F6] truncate">
-                Termux Backend
-              </div>
-              <div className="text-[12px] leading-snug text-[#5F6368] dark:text-[#9AA0A6] truncate mt-0.5">
-                {bridgeConnected
-                  ? bridgeCwd || "Connected workspace"
-                  : bridgeUrl || "Configure endpoint"}
-              </div>
-            </div>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              aria-label={bridgeConnected ? "Connected" : "Offline"}
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                bridgeConnected
+                  ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
+                  : "bg-rose-500/80"
+              }`}
+            />
+            <span className="text-[13px] font-medium text-[#1F2328] dark:text-[#D5D9E0] truncate">
+              Termux
+            </span>
+            <span className="text-[11.5px] font-mono text-[#6B7280] dark:text-[#8E95A2] truncate">
+              {bridgeConnected
+                ? bridgeCwd?.replace(/^\/data\/data\/com\.termux\/files\/home/, "~") || "online"
+                : "offline"}
+            </span>
           </div>
 
           <ChevronRight
-            className="w-4 h-4 text-[#1D1F23] dark:text-[#C5CBD3] shrink-0"
+            className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#8E95A2] shrink-0"
             strokeWidth={1.8}
           />
         </button>
@@ -641,7 +763,7 @@ export function Sidebar({
     <>
       {/* Desktop floating frosted side panel */}
       <aside
-        className={`hidden lg:block h-full shrink-0 transition-[width,padding,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden ${
+        className={`relative z-10 hidden lg:block h-full shrink-0 transition-[width,padding,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden ${
           openDesktop ? "w-[300px] p-2.5 pr-1 opacity-100" : "w-0 p-0 opacity-0"
         }`}
       >

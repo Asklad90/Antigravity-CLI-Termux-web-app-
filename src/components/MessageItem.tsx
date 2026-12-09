@@ -192,7 +192,7 @@ export function MessageItem({
                 <Pencil className="w-4 h-4" />
               </button>
             )}
-            <div className="px-4 py-3 rounded-3xl rounded-br-lg bg-[#EFF3F8] dark:bg-[#1B1B1B] text-[#111318] dark:text-[#EDEDED] text-[15.5px] leading-relaxed whitespace-pre-wrap break-words">
+            <div className="lg-bubble px-4 py-3 rounded-3xl rounded-br-lg text-[#111318] dark:text-[#F1F3F7] text-[15.5px] leading-relaxed whitespace-pre-wrap break-words">
               {message.text}
             </div>
           </div>
@@ -356,7 +356,7 @@ export function MessageItem({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 4, scale: 0.96 }}
                           transition={{ type: "spring", stiffness: 460, damping: 30 }}
-                          className="absolute left-0 bottom-10 z-30 w-40 py-1 rounded-2xl bg-white dark:bg-[#161616] border border-black/[0.09] dark:border-white/[0.12] shadow-xl origin-bottom-left"
+                          className="absolute left-0 bottom-10 z-30 w-40 py-1 rounded-2xl lg-popover lg-specular origin-bottom-left"
                         >
                           {MODIFIERS.map((mod) => (
                             <button

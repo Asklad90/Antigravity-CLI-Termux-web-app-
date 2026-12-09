@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUp,
@@ -25,6 +26,7 @@ import {
 import type { Attachment, TermuxBridgeConfig, TermuxFileEntry } from '../../types';
 import { SLASH_COMMANDS } from '../../lib/profiles';
 import { listTermuxFiles, readTermuxFile } from '../../lib/termuxBridge';
+import { useLiquidGlassSpecular } from './useLiquidGlassSpecular';
 
 export type ThemeMode = 'dark' | 'light';
 export type ComposerMode = 'Plan' | 'Ask' | 'Build';
@@ -35,7 +37,7 @@ export type AntigravityCapabilityId =
   | 'deep_research'
   | 'canvas'
   | 'agent_plan';
-type ProviderType = 'kimi' | 'openai' | 'spark';
+type ProviderType = 'gemini' | 'claude' | 'antigravity';
 type ModelFilterTab = 'fav' | 'all';
 
 export interface AIComposerSubmission {
@@ -132,7 +134,7 @@ const INITIAL_MODELS: ModelOption[] = [
     id: 'gemini-4-carbon',
     name: 'Gemini 4 Carbon',
     effort: 'Low',
-    provider: 'spark',
+    provider: 'gemini',
     isFav: true,
     efforts: ['Low', 'Medium', 'High'],
   },
@@ -140,7 +142,7 @@ const INITIAL_MODELS: ModelOption[] = [
     id: 'gemini-4-neon',
     name: 'Gemini 4 Neon',
     effort: 'Medium',
-    provider: 'spark',
+    provider: 'gemini',
     isFav: true,
     efforts: ['Low', 'Medium', 'High', 'Max'],
   },
@@ -148,7 +150,7 @@ const INITIAL_MODELS: ModelOption[] = [
     id: 'gemini-4-hydrogen',
     name: 'Gemini 4 Hydrogen',
     effort: 'High',
-    provider: 'spark',
+    provider: 'gemini',
     isFav: false,
     efforts: ['Low', 'Medium', 'High', 'Max'],
   },
@@ -156,7 +158,7 @@ const INITIAL_MODELS: ModelOption[] = [
     id: 'orchestrator',
     name: 'Orchestrator',
     effort: 'High',
-    provider: 'openai',
+    provider: 'antigravity',
     isFav: false,
     efforts: ['Low', 'Medium', 'High'],
   },
@@ -164,7 +166,7 @@ const INITIAL_MODELS: ModelOption[] = [
     id: 'claude-sonnet-5-5',
     name: 'Claude Sonnet 5.5',
     effort: 'High',
-    provider: 'kimi',
+    provider: 'claude',
     isFav: true,
     efforts: ['Low', 'Medium', 'High'],
   },
@@ -172,11 +174,42 @@ const INITIAL_MODELS: ModelOption[] = [
     id: 'claude-opus-5-5',
     name: 'Claude Opus 5.5',
     effort: 'High',
-    provider: 'kimi',
+    provider: 'claude',
     isFav: false,
     efforts: ['Low', 'Medium', 'High'],
   },
 ];
+
+const DEFAULT_MODEL_STORAGE_KEY = 'ai_composer_default_model_v1';
+
+interface SavedModelSelection {
+  modelId: string;
+  effort?: EffortLevel;
+  autoMode?: boolean;
+  effortsByModel?: Record<string, EffortLevel>;
+}
+
+function loadSavedModelSelection(): SavedModelSelection | null {
+  try {
+    const raw = localStorage.getItem(DEFAULT_MODEL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedModelSelection;
+    if (parsed && typeof parsed.modelId === 'string') {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveModelSelection(selection: SavedModelSelection): void {
+  try {
+    localStorage.setItem(DEFAULT_MODEL_STORAGE_KEY, JSON.stringify(selection));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const CONTEXT_OPTIONS: ContextTagOption[] = [
   { tag: '@codebase', category: 'Workspace' },
@@ -237,47 +270,61 @@ const ANTIGRAVITY_CAPABILITIES: AntigravityCapabilityOption[] = [
 ];
 
 function ProviderBadgeIcon({ provider }: { provider: ProviderType }) {
-  if (provider === 'kimi') {
+  if (provider === 'gemini') {
+    // Official Google Gemini 4-point sparkle with brand gradient
     return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="gemini-sparkle-grad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#4285F4" />
+            <stop offset="50%" stopColor="#9B72CB" />
+            <stop offset="100%" stopColor="#D96570" />
+          </linearGradient>
+        </defs>
         <path
-          d="M4.2 3.2V12.8M4.2 8.2L10.4 3.2M6.8 6.2L11.2 12.8"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M12 2C12 7.523 16.477 12 22 12C16.477 12 12 16.477 12 22C12 16.477 7.523 12 2 12C7.523 12 12 7.523 12 2Z"
+          fill="url(#gemini-sparkle-grad)"
         />
-        <circle cx="12.2" cy="4.2" r="1.15" fill="currentColor" />
       </svg>
     );
   }
 
-  if (provider === 'openai') {
+  if (provider === 'claude') {
+    // Official Anthropic Claude terracotta starburst
     return (
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
-          d="M21.2 10.1c.2-1.5-.2-3.1-1.2-4.3-1.3-1.6-3.4-2.3-5.4-1.8-.9-1.1-2.3-1.8-3.8-1.8-2.1 0-3.9 1.3-4.6 3.2-1.5.3-2.8 1.2-3.6 2.5-1 1.8-.9 4 .2 5.7-.2 1.5.2 3.1 1.2 4.3 1.3 1.6 3.4 2.3 5.4 1.8.9 1.1 2.3 1.8 3.8 1.8 2.1 0 3.9-1.3 4.6-3.2 1.5-.3 2.8-1.2 3.6-2.5 1.1-1.8 1-4-.2-5.7z"
-          stroke="currentColor"
-          strokeWidth="1.65"
+          d="M12 2.2v6.6M12 15.2v6.6M2.2 12h6.6M15.2 12h6.6M4.9 4.9l4.7 4.7M14.4 14.4l4.7 4.7M19.1 4.9l-4.7 4.7M9.6 14.4l-4.7 4.7M8.2 2.9l2.6 6.1M13.2 15l2.6 6.1M2.9 15.8l6.1-2.6M15 10.8l6.1-2.6"
+          stroke="#D97757"
+          strokeWidth="1.9"
           strokeLinecap="round"
-          strokeLinejoin="round"
         />
-        <circle cx="12" cy="12" r="2.7" stroke="currentColor" strokeWidth="1.5" />
       </svg>
     );
   }
 
+  // Antigravity Orchestrator mark
   return (
-    <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <g stroke="#E87B58" strokeWidth="1.35" strokeLinecap="round">
-        <line x1="9" y1="2.2" x2="9" y2="15.8" />
-        <line x1="2.2" y1="9" x2="15.8" y2="9" />
-        <line x1="4.1" y1="4.1" x2="13.9" y2="13.9" />
-        <line x1="13.9" y1="4.1" x2="4.1" y2="13.9" />
-        <line x1="6.4" y1="2.7" x2="11.6" y2="15.3" />
-        <line x1="2.7" y1="6.4" x2="15.3" y2="11.6" />
-      </g>
-      <circle cx="9" cy="9" r="1.4" fill="var(--aic-card-bg)" />
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="ag-orch-grad" x1="3" y1="20" x2="21" y2="4" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="100%" stopColor="#818CF8" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M5.5 18.5L12 4.5L18.5 18.5"
+        stroke="url(#ag-orch-grad)"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.5 14.2C10.4 12.6 13.6 12.6 15.5 14.2"
+        stroke="url(#ag-orch-grad)"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -320,13 +367,39 @@ export default function AIComposer({
   const [mode, setMode] = useState<ComposerMode>('Build');
   const [modeMenuOpen, setModeMenuOpen] = useState<boolean>(false);
 
-  const [autoMode, setAutoMode] = useState<boolean>(false);
+  const initialSelection = useMemo(() => loadSavedModelSelection(), []);
+
+  const [autoMode, setAutoMode] = useState<boolean>(() => Boolean(initialSelection?.autoMode));
   const [modelMenuOpen, setModelMenuOpen] = useState<boolean>(false);
   const [searchRevealed, setSearchRevealed] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [modelFilterTab, setModelFilterTab] = useState<ModelFilterTab>('fav');
-  const [models, setModels] = useState<ModelOption[]>(INITIAL_MODELS);
-  const [activeModelId, setActiveModelId] = useState<string>('gemini-4-carbon');
+  const [models, setModels] = useState<ModelOption[]>(() => {
+    const savedEfforts = initialSelection?.effortsByModel;
+    return INITIAL_MODELS.map((m) => {
+      const savedEffort = savedEfforts?.[m.id];
+      if (savedEffort && m.efforts.includes(savedEffort)) {
+        return { ...m, effort: savedEffort };
+      }
+      if (
+        initialSelection?.modelId === m.id &&
+        initialSelection.effort &&
+        m.efforts.includes(initialSelection.effort)
+      ) {
+        return { ...m, effort: initialSelection.effort };
+      }
+      return m;
+    });
+  });
+  const [activeModelId, setActiveModelId] = useState<string>(() => {
+    if (
+      initialSelection?.modelId &&
+      INITIAL_MODELS.some((m) => m.id === initialSelection.modelId)
+    ) {
+      return initialSelection.modelId;
+    }
+    return 'gemini-4-carbon';
+  });
   const [hoveredModelId, setHoveredModelId] = useState<string | null>(null);
   const [modelMenuPointerReady, setModelMenuPointerReady] = useState<boolean>(false);
   const [autoPillHovered, setAutoPillHovered] = useState<boolean>(false);
@@ -391,6 +464,22 @@ export default function AIComposer({
       // Ignore storage access errors
     }
   }, []);
+
+  // Persist selected default model, effort levels, and autoMode across reloads & new chats
+  useEffect(() => {
+    if (isPlayingTour) return;
+    const current = models.find((m) => m.id === activeModelId) || models[0];
+    const effortsByModel: Record<string, EffortLevel> = {};
+    for (const m of models) {
+      effortsByModel[m.id] = m.effort;
+    }
+    saveModelSelection({
+      modelId: current.id,
+      effort: current.effort,
+      autoMode,
+      effortsByModel,
+    });
+  }, [activeModelId, autoMode, models, isPlayingTour]);
 
   useEffect(() => {
     if (initialTheme) setThemeState(initialTheme);
@@ -598,6 +687,28 @@ export default function AIComposer({
     setAttachedFiles((prev) => [...prev, ...incoming.map((f) => f.name)]);
     e.target.value = '';
     setAttachMenuOpen(false);
+  };
+
+  const handleTextareaPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items || items.length === 0) return;
+    const pastedFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === 'file') {
+        const file = item.getAsFile();
+        if (file) pastedFiles.push(file);
+      }
+    }
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      const incoming = pastedFiles.slice(0, 6);
+      setSelectedFiles((prev) => [...prev, ...incoming]);
+      setAttachedFiles((prev) => [
+        ...prev,
+        ...incoming.map((f, idx) => f.name || `image-${Date.now()}-${idx + 1}.png`),
+      ]);
+    }
   };
 
   const handleRemoveLocalFile = (index: number) => {
@@ -850,6 +961,7 @@ export default function AIComposer({
   const totalAttachmentsCount = attachedFiles.length + termuxAttachments.length;
   const isSubmitReady = promptText.trim().length > 0 || totalAttachmentsCount > 0;
   const showInlineAutoToggle = autoMode && (autoPillHovered || tourHoverAutoPill);
+  const composerCardRef = useLiquidGlassSpecular<HTMLDivElement>();
 
   return (
     <div
@@ -857,14 +969,14 @@ export default function AIComposer({
       aria-label="AI prompt composer"
       className={`aic-root w-full text-[var(--aic-text-primary)] ${
         embedded
-          ? 'shrink-0 px-3 sm:px-6 pt-2 pb-safe bg-gradient-to-t from-white via-white/95 to-transparent dark:from-black dark:via-black/95 dark:to-transparent'
+          ? 'shrink-0 px-3 sm:px-6 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-white/75 via-white/30 to-transparent dark:from-black/75 dark:via-black/28 dark:to-transparent'
           : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-black'
       }`}
     >
-      <div className="w-full max-w-3xl mx-auto relative">
+      <div className="w-full max-w-3xl mx-auto relative pointer-events-auto">
         {/* Local feedback toast */}
         {toastMessage && (
-          <div className="mb-2 px-3.5 py-2 rounded-xl bg-[var(--aic-card-bg)] border border-[var(--aic-popover-border)] text-xs text-[var(--aic-text-secondary)] flex items-center justify-between gap-2 shadow-lg">
+          <div className="mb-2 px-3.5 py-2 rounded-2xl lg-pill text-xs text-[var(--aic-text-secondary)] flex items-center justify-between gap-2">
             <span>{toastMessage}</span>
             <button
               type="button"
@@ -881,7 +993,7 @@ export default function AIComposer({
         {contextMenuOpen && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute left-0 bottom-full mb-2 w-60 rounded-2xl border border-[var(--aic-popover-border)] bg-gradient-to-b from-[var(--aic-popover-bg-start)] to-[var(--aic-popover-bg-end)] shadow-[var(--aic-popover-shadow)] p-1.5 z-40"
+            className="absolute left-0 bottom-full mb-2 w-60 rounded-2xl lg-popover lg-specular p-1.5 z-40"
           >
             <div className="px-2.5 py-1 text-[11px] font-medium text-[var(--aic-text-muted)]">
               Add context
@@ -908,7 +1020,7 @@ export default function AIComposer({
         {!contextMenuOpen && filteredSlash.length > 0 && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute left-0 right-0 bottom-full mb-2 rounded-2xl border border-[var(--aic-popover-border)] bg-gradient-to-b from-[var(--aic-popover-bg-start)] to-[var(--aic-popover-bg-end)] shadow-[var(--aic-popover-shadow)] overflow-hidden p-1.5 z-40"
+            className="absolute left-0 right-0 bottom-full mb-2 rounded-2xl lg-popover lg-specular overflow-hidden p-1.5 z-40"
           >
             {filteredSlash.map((cmd) => (
               <button
@@ -937,7 +1049,10 @@ export default function AIComposer({
         )}
 
         {/* Composer Card */}
-        <div className="rounded-[24px] bg-[var(--aic-card-bg)] border border-[var(--aic-card-border)] focus-within:border-[var(--aic-card-focus-border)] shadow-[var(--aic-card-shadow)] transition-colors">
+        <div
+          ref={composerCardRef}
+          className="rounded-[26px] lg-composer lg-specular transition-colors"
+        >
           {/* Active capabilities & attached files strip */}
           {(totalAttachmentsCount > 0 || activeCapabilities.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-3">
@@ -1016,6 +1131,7 @@ export default function AIComposer({
               value={promptText}
               onChange={handlePromptChange}
               onKeyDown={handleKeyDown}
+              onPaste={handleTextareaPaste}
               rows={1}
               placeholder={
                 isRecording
@@ -1043,7 +1159,7 @@ export default function AIComposer({
                   }}
                   aria-label="Tools and attachments"
                   aria-expanded={attachMenuOpen}
-                  className={`group h-10 px-2.5 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] transition-all cursor-pointer whitespace-nowrap`}
+                  className={`group h-10 px-2.5 rounded-full lg-chip bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] transition-all cursor-pointer whitespace-nowrap`}
                 >
                   <Plus
                     className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
@@ -1075,7 +1191,7 @@ export default function AIComposer({
                   }}
                   aria-haspopup="menu"
                   aria-expanded={modeMenuOpen}
-                  className="h-10 px-3 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aic-text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                  className="h-10 px-3 rounded-full lg-chip bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aic-text-primary)] transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <span>{mode}</span>
                   <ChevronDown
@@ -1088,7 +1204,7 @@ export default function AIComposer({
                 {modeMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute left-0 bottom-12 z-40 w-36 p-1.5 rounded-2xl border border-[var(--aic-popover-border)] bg-gradient-to-b from-[var(--aic-popover-bg-start)] to-[var(--aic-popover-bg-end)] shadow-[var(--aic-popover-shadow)] space-y-0.5"
+                    className="absolute left-0 bottom-12 z-40 w-36 p-1.5 rounded-2xl lg-popover lg-specular space-y-0.5"
                   >
                     {orderedModes.map((m) => {
                       const active = m === mode;
@@ -1138,6 +1254,9 @@ export default function AIComposer({
                       </>
                     ) : (
                       <>
+                        <span className="inline-flex items-center justify-center shrink-0">
+                          <ProviderBadgeIcon provider={activeModel.provider} />
+                        </span>
                         <span className="truncate max-w-[92px] sm:max-w-[140px]">
                           {activeModel.name}
                         </span>
@@ -1176,7 +1295,7 @@ export default function AIComposer({
                     onMouseMove={() => {
                       if (!modelMenuPointerReady) setModelMenuPointerReady(true);
                     }}
-                    className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 bottom-12 z-40 w-[272px] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-[var(--aic-popover-border)] bg-gradient-to-b from-[var(--aic-popover-bg-start)] to-[var(--aic-popover-bg-end)] shadow-[var(--aic-popover-shadow)] p-2"
+                    className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 bottom-12 z-40 w-[272px] max-w-[calc(100vw-1.5rem)] rounded-2xl lg-popover lg-specular p-2"
                   >
                     {/* Animated Search Reveal */}
                     <div
@@ -1390,7 +1509,7 @@ export default function AIComposer({
                           scheduleHideEffortSubmenu();
                         }}
                         style={{ bottom: `${effortBottomOffsetPx}px` }}
-                        className="hidden sm:block absolute left-full ml-2 w-36 p-1.5 rounded-2xl border border-[var(--aic-popover-border)] bg-gradient-to-b from-[var(--aic-popover-bg-start)] to-[var(--aic-popover-bg-end)] shadow-[var(--aic-popover-shadow)] transition-all duration-150"
+                        className="hidden sm:block absolute left-full ml-2 w-36 p-1.5 rounded-2xl lg-popover lg-specular transition-all duration-150"
                       >
                         <div className="px-2.5 py-1 text-[11px] font-medium text-[var(--aic-text-muted)]">
                           Reasoning effort
@@ -1425,7 +1544,7 @@ export default function AIComposer({
                   type="button"
                   onClick={handleRecordClick}
                   aria-label={isRecording ? 'Stop recording' : 'Voice dictation'}
-                  className={`group h-10 px-2.5 rounded-full border inline-flex items-center gap-1.5 text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                  className={`group h-10 px-2.5 rounded-full lg-chip border inline-flex items-center gap-1.5 text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
                     isRecording
                       ? 'bg-rose-500/15 border-rose-500/35 text-rose-500'
                       : 'bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)]'
@@ -1533,251 +1652,258 @@ export default function AIComposer({
         />
       </div>
 
-      {/* Gemini-style Antigravity Capabilities & Attachments Bottom Sheet */}
-      <AnimatePresence>
-        {attachMenuOpen && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="fixed inset-0 bg-black/35 dark:bg-black/60 backdrop-blur-[2px]"
-              onClick={() => setAttachMenuOpen(false)}
-            />
+      {/* Gemini-style Antigravity Capabilities & Attachments Bottom Sheet (portaled to body so pointer-events and z-index are never trapped) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {attachMenuOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="fixed inset-0 z-50 pointer-events-auto flex items-end sm:items-center justify-center"
+              >
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="fixed inset-0 bg-black/35 dark:bg-black/60 backdrop-blur-[2px]"
+                  onClick={() => setAttachMenuOpen(false)}
+                />
 
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Antigravity tools and attachments"
-              initial={{ y: '100%', opacity: 0.9 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: '100%', opacity: 0.9 }}
-              transition={{ type: 'spring', damping: 32, stiffness: 360 }}
-              className="relative z-10 w-full sm:max-w-[420px] max-h-[86dvh] flex flex-col rounded-t-[32px] sm:rounded-[32px] bg-white dark:bg-[#111111] border-t sm:border border-black/[0.06] dark:border-white/[0.1] shadow-2xl overflow-hidden pb-safe"
-            >
-              {/* Drag handle */}
-              <div className="pt-2.5 pb-3.5 flex justify-center shrink-0">
-                <div className="w-11 h-1 rounded-full bg-black/25 dark:bg-white/25" />
-              </div>
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Antigravity tools and attachments"
+                  initial={{ y: '100%', opacity: 0.9 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: '100%', opacity: 0.9 }}
+                  transition={{ type: 'spring', damping: 32, stiffness: 360 }}
+                  className="relative z-10 w-full sm:max-w-[420px] max-h-[86dvh] flex flex-col rounded-t-[32px] sm:rounded-[32px] lg-sheet lg-specular border-t sm:border overflow-hidden pb-safe"
+                >
+                  {/* Drag handle */}
+                  <div className="pt-2.5 pb-3.5 flex justify-center shrink-0">
+                    <div className="w-11 h-1 rounded-full bg-black/25 dark:bg-white/25" />
+                  </div>
 
-              <div className="flex-1 overflow-y-auto chat-scroll pb-3">
-                {/* Top 3 large rounded squircle media/file tiles */}
-                <div className="grid grid-cols-3 gap-2.5 px-4 mb-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      photoInputRef.current?.click();
-                    }}
-                    className="h-[104px] rounded-[28px] bg-[#F1F2F4] dark:bg-[#1C1C1C] hover:bg-[#E7E9EE] dark:hover:bg-[#262626] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <ImagePlus
-                      className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
-                      strokeWidth={1.7}
-                    />
-                    <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
-                      Photos
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      cameraInputRef.current?.click();
-                    }}
-                    className="h-[104px] rounded-[28px] bg-[#F1F2F4] dark:bg-[#1C1C1C] hover:bg-[#E7E9EE] dark:hover:bg-[#262626] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <Camera
-                      className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
-                      strokeWidth={1.7}
-                    />
-                    <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
-                      Camera
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      fileInputRef.current?.click();
-                    }}
-                    className="h-[104px] rounded-[28px] bg-[#F1F2F4] dark:bg-[#1C1C1C] hover:bg-[#E7E9EE] dark:hover:bg-[#262626] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <Paperclip
-                      className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
-                      strokeWidth={1.7}
-                    />
-                    <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
-                      Files
-                    </span>
-                  </button>
-                </div>
-
-                {/* Antigravity CLI capabilities list */}
-                <div className="px-2 space-y-0.5">
-                  {/* Termux Workspace file browser action */}
-                  <button
-                    type="button"
-                    onClick={() => openTermuxDirectory()}
-                    className="w-full min-h-[60px] px-4 py-2.5 rounded-2xl flex items-center justify-between gap-4 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <FolderOpen
-                        className="w-[22px] h-[22px] shrink-0 text-[#111318] dark:text-[#F1F3F6]"
-                        strokeWidth={1.7}
-                      />
-                      <div className="min-w-0">
-                        <div className="text-[15.5px] font-medium text-[#111318] dark:text-[#F1F3F6] leading-snug">
-                          Termux workspace
-                        </div>
-                        <div className="text-[13.5px] text-[#6B7280] dark:text-[#8E95A2] leading-snug">
-                          {bridgeConnected
-                            ? 'Browse and attach local files'
-                            : 'Connect Termux backend to browse'}
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 shrink-0 text-[#9AA0A6]" />
-                  </button>
-
-                  {ANTIGRAVITY_CAPABILITIES.map((cap) => {
-                    const Icon = cap.icon;
-                    const active = activeCapabilities.includes(cap.id);
-                    return (
+                  <div className="flex-1 overflow-y-auto chat-scroll pb-3">
+                    {/* Top 3 large rounded squircle media/file tiles */}
+                    <div className="grid grid-cols-3 gap-2.5 px-4 mb-4">
                       <button
-                        key={cap.id}
                         type="button"
-                        onClick={() => handleToggleCapability(cap)}
-                        aria-pressed={active}
-                        className={`w-full min-h-[60px] px-4 py-2.5 rounded-2xl flex items-center justify-between gap-4 text-left transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-black/[0.05] dark:bg-white/[0.07]'
-                            : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
-                        }`}
+                        onClick={() => {
+                          photoInputRef.current?.click();
+                          setAttachMenuOpen(false);
+                        }}
+                        className="h-[104px] rounded-[28px] bg-[#F1F2F4]/85 dark:bg-white/[0.07] hover:bg-[#E7E9EE] dark:hover:bg-white/[0.12] border border-black/[0.05] dark:border-white/[0.09] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
+                      >
+                        <ImagePlus
+                          className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
+                          strokeWidth={1.7}
+                        />
+                        <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
+                          Photos
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          cameraInputRef.current?.click();
+                          setAttachMenuOpen(false);
+                        }}
+                        className="h-[104px] rounded-[28px] bg-[#F1F2F4]/85 dark:bg-white/[0.07] hover:bg-[#E7E9EE] dark:hover:bg-white/[0.12] border border-black/[0.05] dark:border-white/[0.09] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
+                      >
+                        <Camera
+                          className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
+                          strokeWidth={1.7}
+                        />
+                        <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
+                          Camera
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          fileInputRef.current?.click();
+                          setAttachMenuOpen(false);
+                        }}
+                        className="h-[104px] rounded-[28px] bg-[#F1F2F4]/85 dark:bg-white/[0.07] hover:bg-[#E7E9EE] dark:hover:bg-white/[0.12] border border-black/[0.05] dark:border-white/[0.09] active:scale-[0.98] flex flex-col items-center justify-center gap-2 transition-all cursor-pointer"
+                      >
+                        <Paperclip
+                          className="w-6 h-6 text-[#111318] dark:text-[#F1F3F6]"
+                          strokeWidth={1.7}
+                        />
+                        <span className="text-[13.5px] font-medium text-[#111318] dark:text-[#F1F3F6]">
+                          Files
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Antigravity CLI capabilities list */}
+                    <div className="px-2 space-y-0.5">
+                      {/* Termux Workspace file browser action */}
+                      <button
+                        type="button"
+                        onClick={() => openTermuxDirectory()}
+                        className="w-full min-h-[60px] px-4 py-2.5 rounded-2xl flex items-center justify-between gap-4 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-4 min-w-0">
-                          <Icon
-                            className={`w-[22px] h-[22px] shrink-0 ${
-                              active
-                                ? 'text-[#1A73E8] dark:text-[#7CACF8]'
-                                : 'text-[#111318] dark:text-[#F1F3F6]'
-                            }`}
+                          <FolderOpen
+                            className="w-[22px] h-[22px] shrink-0 text-[#111318] dark:text-[#F1F3F6]"
                             strokeWidth={1.7}
                           />
                           <div className="min-w-0">
                             <div className="text-[15.5px] font-medium text-[#111318] dark:text-[#F1F3F6] leading-snug">
-                              {cap.title}
+                              Termux workspace
                             </div>
                             <div className="text-[13.5px] text-[#6B7280] dark:text-[#8E95A2] leading-snug">
-                              {cap.subtitle}
+                              {bridgeConnected
+                                ? 'Browse and attach local files'
+                                : 'Connect Termux backend to browse'}
                             </div>
                           </div>
                         </div>
-                        {active && (
-                          <Check
-                            className="w-4 h-4 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]"
-                            strokeWidth={2.2}
-                          />
-                        )}
+                        <ChevronRight className="w-4 h-4 shrink-0 text-[#9AA0A6]" />
                       </button>
-                    );
-                  })}
-                </div>
+
+                      {ANTIGRAVITY_CAPABILITIES.map((cap) => {
+                        const Icon = cap.icon;
+                        const active = activeCapabilities.includes(cap.id);
+                        return (
+                          <button
+                            key={cap.id}
+                            type="button"
+                            onClick={() => handleToggleCapability(cap)}
+                            aria-pressed={active}
+                            className={`w-full min-h-[60px] px-4 py-2.5 rounded-2xl flex items-center justify-between gap-4 text-left transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-black/[0.05] dark:bg-white/[0.07]'
+                                : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-4 min-w-0">
+                              <Icon
+                                className={`w-[22px] h-[22px] shrink-0 ${
+                                  active
+                                    ? 'text-[#1A73E8] dark:text-[#7CACF8]'
+                                    : 'text-[#111318] dark:text-[#F1F3F6]'
+                                }`}
+                                strokeWidth={1.7}
+                              />
+                              <div className="min-w-0">
+                                <div className="text-[15.5px] font-medium text-[#111318] dark:text-[#F1F3F6] leading-snug">
+                                  {cap.title}
+                                </div>
+                                <div className="text-[13.5px] text-[#6B7280] dark:text-[#8E95A2] leading-snug">
+                                  {cap.subtitle}
+                                </div>
+                              </div>
+                            </div>
+                            {active && (
+                              <Check
+                                className="w-4 h-4 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]"
+                                strokeWidth={2.2}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </motion.div>
               </div>
-            </motion.div>
-          </div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
-      {/* Termux Directory File Browser Sheet */}
-      {showTermuxBrowser && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setShowTermuxBrowser(false)}
-          />
-          <div className="relative z-10 w-full sm:max-w-lg max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111111] border-t sm:border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden">
-            <div className="p-4 border-b border-black/[0.07] dark:border-white/[0.08] flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="font-display text-base font-semibold text-[#111318] dark:text-[#E8EAED]">
-                  Termux Workspace
-                </h2>
-                <p className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] truncate mt-0.5">
-                  {termuxDir || bridgeConfig?.cwd || '~/'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowTermuxBrowser(false)}
-                aria-label="Close file browser"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-2 chat-scroll">
-              {termuxParent && termuxParent !== termuxDir && (
+      {/* Termux Directory File Browser Sheet (portaled to body) */}
+      {typeof document !== 'undefined' &&
+        showTermuxBrowser &&
+        createPortal(
+          <div className="fixed inset-0 z-50 pointer-events-auto flex items-end sm:items-center justify-center">
+            <div
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+              onClick={() => setShowTermuxBrowser(false)}
+            />
+            <div className="relative z-10 w-full sm:max-w-lg max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-3xl lg-sheet lg-specular border-t sm:border overflow-hidden">
+              <div className="p-4 border-b border-black/[0.07] dark:border-white/[0.08] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="font-display text-base font-semibold text-[#111318] dark:text-[#E8EAED]">
+                    Termux Workspace
+                  </h2>
+                  <p className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] truncate mt-0.5">
+                    {termuxDir || bridgeConfig?.cwd || '~/'}
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => openTermuxDirectory(termuxParent)}
-                  className="w-full min-h-[48px] px-3 rounded-xl flex items-center gap-3 text-left text-sm font-mono text-[#5F6368] dark:text-[#9AA0A6] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer"
+                  onClick={() => setShowTermuxBrowser(false)}
+                  aria-label="Close file browser"
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
                 >
-                  <FolderOpen className="w-4 h-4 shrink-0" />
-                  <span>..</span>
+                  <X className="w-5 h-5" />
                 </button>
-              )}
+              </div>
 
-              {loadingFiles ? (
-                <div className="py-10 text-center text-sm text-[#5F6368] dark:text-[#9AA0A6]">
-                  Reading directory...
-                </div>
-              ) : filesError ? (
-                <div className="p-4 text-sm text-rose-600 dark:text-rose-400">
-                  {filesError}
-                </div>
-              ) : termuxItems.length === 0 ? (
-                <div className="py-10 text-center text-sm text-[#5F6368] dark:text-[#9AA0A6]">
-                  Directory is empty.
-                </div>
-              ) : (
-                termuxItems.map((item) => (
+              <div className="flex-1 overflow-y-auto p-2 chat-scroll">
+                {termuxParent && termuxParent !== termuxDir && (
                   <button
-                    key={item.path}
                     type="button"
-                    onClick={() => handleAttachTermuxFile(item)}
-                    className="w-full min-h-[48px] px-3 rounded-xl flex items-center justify-between gap-3 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    onClick={() => openTermuxDirectory(termuxParent)}
+                    className="w-full min-h-[48px] px-3 rounded-xl flex items-center gap-3 text-left text-sm font-mono text-[#5F6368] dark:text-[#9AA0A6] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {item.isDir ? (
-                        <FolderOpen className="w-4 h-4 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]" />
-                      ) : (
-                        <FileText className="w-4 h-4 shrink-0 text-[#5F6368] dark:text-[#9AA0A6]" />
-                      )}
-                      <span className="text-sm font-mono truncate text-[#111318] dark:text-[#E8EAED]">
-                        {item.name}
-                      </span>
-                    </div>
-                    {!item.isDir && (
-                      <span className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] shrink-0">
-                        {item.size < 1024
-                          ? `${item.size} B`
-                          : `${(item.size / 1024).toFixed(1)} KB`}
-                      </span>
-                    )}
+                    <FolderOpen className="w-4 h-4 shrink-0" />
+                    <span>..</span>
                   </button>
-                ))
-              )}
+                )}
+
+                {loadingFiles ? (
+                  <div className="py-10 text-center text-sm text-[#5F6368] dark:text-[#9AA0A6]">
+                    Reading directory...
+                  </div>
+                ) : filesError ? (
+                  <div className="p-4 text-sm text-rose-600 dark:text-rose-400">
+                    {filesError}
+                  </div>
+                ) : termuxItems.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-[#5F6368] dark:text-[#9AA0A6]">
+                    Directory is empty.
+                  </div>
+                ) : (
+                  termuxItems.map((item) => (
+                    <button
+                      key={item.path}
+                      type="button"
+                      onClick={() => handleAttachTermuxFile(item)}
+                      className="w-full min-h-[48px] px-3 rounded-xl flex items-center justify-between gap-3 text-left hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {item.isDir ? (
+                          <FolderOpen className="w-4 h-4 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]" />
+                        ) : (
+                          <FileText className="w-4 h-4 shrink-0 text-[#5F6368] dark:text-[#9AA0A6]" />
+                        )}
+                        <span className="text-sm font-mono truncate text-[#111318] dark:text-[#E8EAED]">
+                          {item.name}
+                        </span>
+                      </div>
+                      {!item.isDir && (
+                        <span className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] shrink-0">
+                          {item.size < 1024
+                            ? `${item.size} B`
+                            : `${(item.size / 1024).toFixed(1)} KB`}
+                        </span>
+                      )}
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

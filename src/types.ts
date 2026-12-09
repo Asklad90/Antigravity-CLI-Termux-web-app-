@@ -110,3 +110,69 @@ export interface SlashCommand {
   description: string;
   template: string;
 }
+
+export type SkillSource = "installed" | "workspace" | "builtin";
+
+export interface InstalledSkill {
+  id: string;
+  name: string;
+  description: string;
+  source: SkillSource;
+  path: string;
+  dir: string;
+  homepage?: string;
+  version?: string;
+  updatedAt: string;
+  fileCount: number;
+  hasScripts: boolean;
+  hasReferences: boolean;
+  hasResources: boolean;
+}
+
+export interface SkillsListResponse {
+  ok: boolean;
+  installedDir: string;
+  builtinDir: string;
+  counts: {
+    installed: number;
+    workspace: number;
+    builtin: number;
+    total: number;
+  };
+  skills: InstalledSkill[];
+  error?: string;
+}
+
+export interface UsageBucket {
+  id: string;
+  name: string;
+  description?: string;
+  window: string;
+  remainingFraction: number;
+  remainingPercent: number;
+  usedPercent: number;
+  resetTime?: string;
+}
+
+export interface UsageGroup {
+  name: string;
+  description?: string;
+  buckets: UsageBucket[];
+}
+
+export interface UsageDataResponse {
+  ok: boolean;
+  fetchedAt: string;
+  cached: boolean;
+  description?: string;
+  groups: UsageGroup[];
+  rawText?: string;
+  error?: string;
+  local: {
+    cliConversations: number;
+    cliHistoryEntries: number;
+    cliDiskBytes: number;
+    bridgeSessions: number;
+    installedSkillsCount: number;
+  };
+}

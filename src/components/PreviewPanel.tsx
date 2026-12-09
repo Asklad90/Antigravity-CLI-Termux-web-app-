@@ -274,18 +274,18 @@ export function PreviewPanel({ chatUrls, onNotify }: PreviewPanelProps) {
       className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#F7F8FA] dark:bg-black"
     >
       {/* Compact top toolbar */}
-      <div className="shrink-0 px-2.5 sm:px-4 py-2 border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#0B0B0B] z-20">
+      <div className="shrink-0 px-2.5 sm:px-4 py-2 border-b border-black/[0.06] dark:border-white/[0.08] bg-white/75 dark:bg-[#0B0B0B]/75 backdrop-blur-xl z-20">
         <div className="max-w-6xl mx-auto flex items-center gap-1.5 sm:gap-2">
           {/* Port / URL input + dropdown switcher */}
           <div ref={dropdownRef} className="relative flex-1 min-w-0">
             <form
               onSubmit={handleSubmit}
-              className={`flex items-center h-9 sm:h-10 rounded-xl bg-[#F3F4F6] dark:bg-[#161616] border transition-colors ${
+              className={`flex items-center h-9 sm:h-10 rounded-full lg-pill transition-colors ${
                 inputError
-                  ? "border-rose-400 dark:border-rose-500/70"
+                  ? "!border-rose-400 dark:!border-rose-500/70"
                   : dropdownOpen
-                    ? "border-black/[0.22] dark:border-white/[0.24] bg-white dark:bg-[#1A1A1A]"
-                    : "border-black/[0.07] dark:border-white/[0.09] focus-within:border-black/[0.22] dark:focus-within:border-white/[0.24] focus-within:bg-white dark:focus-within:bg-[#1A1A1A]"
+                    ? "!border-black/[0.22] dark:!border-white/[0.26]"
+                    : "focus-within:!border-black/[0.22] dark:focus-within:!border-white/[0.26]"
               }`}
             >
               <Globe className="w-3.5 h-3.5 ml-2.5 sm:ml-3 text-[#6B7280] dark:text-[#8E95A2] shrink-0" />
@@ -339,7 +339,7 @@ export function PreviewPanel({ chatUrls, onNotify }: PreviewPanelProps) {
               <div
                 role="listbox"
                 aria-label="Local build targets"
-                className="absolute left-0 right-0 sm:right-auto sm:min-w-[340px] sm:max-w-[420px] top-[calc(100%+6px)] z-30 rounded-2xl bg-white dark:bg-[#141414] border border-black/[0.09] dark:border-white/[0.12] shadow-[0_16px_40px_-12px_rgba(15,23,42,0.18)] dark:shadow-[0_20px_48px_-12px_rgba(0,0,0,0.9)] overflow-hidden"
+                className="absolute left-0 right-0 sm:right-auto sm:min-w-[340px] sm:max-w-[420px] top-[calc(100%+6px)] z-30 rounded-2xl lg-popover lg-specular overflow-hidden"
               >
                 <div className="max-h-[min(60dvh,360px)] overflow-y-auto chat-scroll py-1.5">
                   {activeDetectedUrls.length > 0 && (

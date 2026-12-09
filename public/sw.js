@@ -1,4 +1,4 @@
-const CACHE_NAME = "antigravity-mobile-shell-v4";
+const CACHE_NAME = "antigravity-mobile-shell-v9";
 const API_PREFIXES = [
   "/chat",
   "/health",
@@ -8,6 +8,8 @@ const API_PREFIXES = [
   "/file",
   "/sessions",
   "/control",
+  "/skills",
+  "/usage",
 ];
 
 self.addEventListener("install", (event) => {

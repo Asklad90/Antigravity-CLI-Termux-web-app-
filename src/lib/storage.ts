@@ -177,6 +177,85 @@ export function getOrbPreset(id: ThinkingOrbPresetId): ThinkingOrbPreset {
   );
 }
 
+export type LiquidGlassPresetId = "crystal" | "prism" | "subtle" | "off";
+
+export interface LiquidGlassPreset {
+  id: LiquidGlassPresetId;
+  label: string;
+  description: string;
+  displacementScale: number;
+  rimIntensity: number;
+  edgeIntensity: number;
+  chromaticShift: number;
+}
+
+export const LIQUID_GLASS_PRESETS: LiquidGlassPreset[] = [
+  {
+    id: "crystal",
+    label: "Crystal",
+    description: "Balanced Apple-style optics",
+    displacementScale: 24,
+    rimIntensity: 0.055,
+    edgeIntensity: 0.014,
+    chromaticShift: 0.9,
+  },
+  {
+    id: "prism",
+    label: "Prism",
+    description: "Expressive refraction & sheen",
+    displacementScale: 36,
+    rimIntensity: 0.085,
+    edgeIntensity: 0.022,
+    chromaticShift: 1.6,
+  },
+  {
+    id: "subtle",
+    label: "Subtle",
+    description: "Delicate frosted glass",
+    displacementScale: 12,
+    rimIntensity: 0.03,
+    edgeIntensity: 0.008,
+    chromaticShift: 0.35,
+  },
+  {
+    id: "off",
+    label: "Off",
+    description: "Solid minimal surfaces",
+    displacementScale: 0,
+    rimIntensity: 0,
+    edgeIntensity: 0,
+    chromaticShift: 0,
+  },
+];
+
+const GLASS_KEY = "antigravity_mobile_glass_v1";
+
+export function loadGlassPreset(): LiquidGlassPresetId {
+  try {
+    const saved = localStorage.getItem(GLASS_KEY) as LiquidGlassPresetId | null;
+    if (saved && LIQUID_GLASS_PRESETS.some((p) => p.id === saved)) {
+      return saved;
+    }
+  } catch {
+    // Default to Crystal
+  }
+  return "crystal";
+}
+
+export function saveGlassPreset(id: LiquidGlassPresetId): void {
+  try {
+    localStorage.setItem(GLASS_KEY, id);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getGlassPreset(id: LiquidGlassPresetId): LiquidGlassPreset {
+  return (
+    LIQUID_GLASS_PRESETS.find((p) => p.id === id) || LIQUID_GLASS_PRESETS[0]
+  );
+}
+
 export function exportSessionAsMarkdown(session: ChatSession): string {
   const header = `# ${session.title}\n\nExported ${new Date().toLocaleString()}\n\n---\n\n`;
   const body = session.messages
