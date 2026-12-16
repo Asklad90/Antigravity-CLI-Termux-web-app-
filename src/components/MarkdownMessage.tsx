@@ -1,15 +1,39 @@
-import { useState } from "react";
+import { memo, useEffect, useMemo, useState, type ComponentPropsWithoutRef } from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, Play, Loader2, Terminal } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  ImageOff,
+  Loader2,
+  Maximize2,
+  Play,
+  Terminal,
+  X,
+} from "lucide-react";
 import type { TermuxBridgeConfig } from "../types";
-import { execTermuxCommand } from "../lib/termuxBridge";
+import {
+  buildTermuxMediaUrl,
+  execTermuxCommand,
+  isLocalImagePath,
+} from "../lib/termuxBridge";
+import {
+  basenameOfImagePath,
+  extractMessageImages,
+  normalizeImageKey,
+} from "../lib/messageImages";
+import { HalftoneGlassSquircle } from "./ui/image-generation-loader";
 
 interface MarkdownMessageProps {
   content: string;
   bridgeConfig: TermuxBridgeConfig;
   bridgeConnected: boolean;
   onOpenBridge: () => void;
+  /** Normalized image paths/URLs already rendered in the unified Gemini image box */
+  suppressedImagePaths?: Set<string>;
 }
 
 const SHELL_LANGS = new Set([
@@ -80,7 +104,7 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-3 rounded-2xl overflow-hidden bg-[#F3F5F8] dark:bg-[#111111] border border-black/[0.08] dark:border-white/[0.09]">
+    <div className="my-4 rounded-2xl overflow-hidden bg-[#F3F5F8] dark:bg-[#111111] border border-black/[0.08] dark:border-white/[0.09]">
       <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-black/[0.06] dark:border-white/[0.06]">
         <span className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] truncate">
           {language || "text"}
@@ -164,69 +188,330 @@ function CodeBlock({
   );
 }
 
-export function MarkdownMessage({
+function preserveSafeAndLocalUrls(url: string): string {
+  const trimmed = url.trim();
+  if (
+    /^(https?:|mailto:|tel:|file:|data:image\/|blob:)/i.test(trimmed) ||
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("~/") ||
+    trimmed.startsWith("#")
+  ) {
+    return trimmed;
+  }
+  return "";
+}
+
+function extractStandaloneLocalImages(
+  markdown: string,
+  suppressedImagePaths?: Set<string>
+): string[] {
+  const embeddedNormalized = new Set<string>();
+  const mdImgRe = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  let m: RegExpExecArray | null;
+  while ((m = mdImgRe.exec(markdown)) !== null) {
+    embeddedNormalized.add(normalizeImageKey(m[1]));
+  }
+
+  const { images } = extractMessageImages(markdown);
+  return images
+    .filter((img) => {
+      const isLocal =
+        img.normalized.startsWith("/") || img.normalized.startsWith("~/");
+      if (!isLocal) return false;
+      if (embeddedNormalized.has(img.normalized)) return false;
+      if (suppressedImagePaths?.has(img.normalized)) return false;
+      return true;
+    })
+    .map((img) => img.normalized);
+}
+
+interface InlineImageCardProps {
+  rawSrc: string;
+  alt?: string;
+  bridgeConfig: TermuxBridgeConfig;
+}
+
+function InlineImageCard({ rawSrc, alt, bridgeConfig }: InlineImageCardProps) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const mediaUrl = useMemo(
+    () => buildTermuxMediaUrl(bridgeConfig, rawSrc),
+    [bridgeConfig, rawSrc]
+  );
+  const downloadUrl = useMemo(
+    () => buildTermuxMediaUrl(bridgeConfig, rawSrc, { download: true }),
+    [bridgeConfig, rawSrc]
+  );
+  const filename = useMemo(() => basenameOfImagePath(rawSrc), [rawSrc]);
+  const displayCaption = alt && alt.trim() && alt.trim() !== filename ? alt.trim() : filename;
+
+  useEffect(() => {
+    setLoaded(false);
+    setFailed(false);
+  }, [mediaUrl]);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxOpen]);
+
+  if (!mediaUrl) return null;
+
+  return (
+    <>
+      <span
+        role="figure"
+        aria-label={displayCaption}
+        className="block my-3 not-prose max-w-full sm:max-w-[460px] rounded-2xl overflow-hidden bg-[#F5F7FA] dark:bg-[#121318] border border-black/[0.08] dark:border-white/[0.1] shadow-sm"
+      >
+        <span
+          className={`relative bg-black/[0.04] dark:bg-white/[0.03] flex items-center justify-center ${
+            !loaded && !failed ? "aspect-square max-h-[340px]" : "min-h-[120px]"
+          }`}
+        >
+          {!loaded && !failed && (
+            <span className="absolute inset-0 flex items-center justify-center p-2">
+              <HalftoneGlassSquircle
+                size="full"
+                variant="matte"
+                className="h-full w-full rounded-none"
+              />
+            </span>
+          )}
+
+          {failed ? (
+            <span className="px-4 py-6 flex flex-col items-center justify-center gap-1.5 text-center">
+              <ImageOff className="w-5 h-5 text-[#6B7280] dark:text-[#8E95A2]" />
+              <span className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] break-all">
+                {filename}
+              </span>
+              <span className="text-[11px] text-[#7A818E] dark:text-[#78808C]">
+                Could not load image (restart Termux bridge if you just updated).
+              </span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              aria-label={`Expand ${displayCaption}`}
+              className="group relative block w-full text-left cursor-zoom-in focus:outline-none"
+            >
+              <img
+                src={mediaUrl}
+                alt={displayCaption}
+                loading="lazy"
+                onLoad={() => setLoaded(true)}
+                onError={() => setFailed(true)}
+                className={`block w-full max-h-[420px] object-contain transition-opacity duration-300 ${
+                  loaded ? "opacity-100" : "opacity-0"
+                }`}
+              />
+              {loaded && (
+                <span className="absolute top-2.5 right-2.5 h-8 w-8 rounded-full bg-black/55 text-white border border-white/15 flex items-center justify-center opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </span>
+              )}
+            </button>
+          )}
+        </span>
+
+        <span className="px-3 py-2 flex items-center justify-between gap-2 border-t border-black/[0.06] dark:border-white/[0.08] text-[11.5px]">
+          <span
+            className="font-mono text-[#4A4E54] dark:text-[#B4BAC4] truncate"
+            title={rawSrc}
+          >
+            {displayCaption}
+          </span>
+          <span className="flex items-center gap-1 shrink-0">
+            {downloadUrl && !failed && (
+              <a
+                href={downloadUrl}
+                download={filename}
+                className="h-7 px-2 rounded-full inline-flex items-center gap-1 text-[11px] font-medium text-[#4A4E54] dark:text-[#C4C7C5] hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-colors no-underline"
+                title="Download image"
+              >
+                <Download className="w-3 h-3" />
+                <span>Save</span>
+              </a>
+            )}
+          </span>
+        </span>
+      </span>
+
+      {lightboxOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={displayCaption}
+            className="fixed inset-0 z-50 pointer-events-auto flex flex-col bg-black/90"
+            onClick={() => setLightboxOpen(false)}
+          >
+            <div
+              className="px-4 pt-safe py-3 flex items-center justify-between gap-3 shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="font-mono text-xs text-white/85 truncate">
+                {displayCaption}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {downloadUrl && (
+                  <a
+                    href={downloadUrl}
+                    download={filename}
+                    className="h-9 px-3 rounded-full lg-pill inline-flex items-center gap-1.5 text-xs font-medium text-[#111318] dark:text-white no-underline"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Save</span>
+                  </a>
+                )}
+                <a
+                  href={mediaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-9 w-9 rounded-full lg-pill inline-flex items-center justify-center text-[#111318] dark:text-white"
+                  aria-label="Open image in new tab"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(false)}
+                  aria-label="Close image preview"
+                  className="h-9 w-9 rounded-full lg-pill inline-flex items-center justify-center text-[#111318] dark:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 p-4 flex items-center justify-center">
+              <img
+                src={mediaUrl}
+                alt={displayCaption}
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-full max-h-full object-contain rounded-2xl shadow-2xl"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+export const MarkdownMessage = memo(function MarkdownMessage({
   content,
   bridgeConfig,
   bridgeConnected,
   onOpenBridge,
+  suppressedImagePaths,
 }: MarkdownMessageProps) {
+  const standaloneImages = useMemo(
+    () => extractStandaloneLocalImages(content, suppressedImagePaths),
+    [content, suppressedImagePaths]
+  );
+
+  const components = useMemo(
+    () => ({
+      code({ className, children, ...props }: ComponentPropsWithoutRef<"code">) {
+        const match = /language-([\w-]+)/.exec(className || "");
+        const rawText = String(children).replace(/\n$/, "");
+        const isBlock = Boolean(match) || rawText.includes("\n");
+
+        if (isBlock) {
+          return (
+            <CodeBlock
+              language={match?.[1] || ""}
+              code={rawText}
+              bridgeConfig={bridgeConfig}
+              bridgeConnected={bridgeConnected}
+              onOpenBridge={onOpenBridge}
+            />
+          );
+        }
+
+        return (
+          <code
+            className="px-1.5 py-0.5 rounded-md bg-black/[0.06] dark:bg-white/[0.09] text-[0.86em] font-mono text-[#111318] dark:text-[#E8EAED]"
+            {...props}
+          >
+            {children}
+          </code>
+        );
+      },
+      pre({ children }: ComponentPropsWithoutRef<"pre">) {
+        return <>{children}</>;
+      },
+      img({ src, alt }: ComponentPropsWithoutRef<"img">) {
+        if (!src) return null;
+        const normalized = normalizeImageKey(src);
+        if (suppressedImagePaths?.has(normalized)) {
+          return null;
+        }
+        return (
+          <InlineImageCard
+            rawSrc={src}
+            alt={alt}
+            bridgeConfig={bridgeConfig}
+          />
+        );
+      },
+      table({ children }: ComponentPropsWithoutRef<"table">) {
+        return (
+          <div className="my-4 overflow-x-auto chat-scroll rounded-xl border border-black/[0.08] dark:border-white/[0.08]">
+            <table>{children}</table>
+          </div>
+        );
+      },
+      a({ href, children }: ComponentPropsWithoutRef<"a">) {
+        const resolvedHref =
+          href && isLocalImagePath(href)
+            ? buildTermuxMediaUrl(bridgeConfig, href) || href
+            : href;
+        return (
+          <a
+            href={resolvedHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#1A73E8] dark:text-[#7CACF8] underline underline-offset-2 hover:opacity-80"
+          >
+            {children}
+          </a>
+        );
+      },
+    }),
+    [bridgeConfig, bridgeConnected, onOpenBridge, suppressedImagePaths]
+  );
+
   return (
     <div className="md-prose text-[#111318] dark:text-[#E8EAED]">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        components={{
-          code({ className, children, ...props }) {
-            const match = /language-([\w-]+)/.exec(className || "");
-            const rawText = String(children).replace(/\n$/, "");
-            const isBlock = Boolean(match) || rawText.includes("\n");
-
-            if (isBlock) {
-              return (
-                <CodeBlock
-                  language={match?.[1] || ""}
-                  code={rawText}
-                  bridgeConfig={bridgeConfig}
-                  bridgeConnected={bridgeConnected}
-                  onOpenBridge={onOpenBridge}
-                />
-              );
-            }
-
-            return (
-              <code
-                className="px-1.5 py-0.5 rounded-md bg-black/[0.06] dark:bg-white/[0.09] text-[0.86em] font-mono text-[#111318] dark:text-[#E8EAED]"
-                {...props}
-              >
-                {children}
-              </code>
-            );
-          },
-          pre({ children }) {
-            return <>{children}</>;
-          },
-          table({ children }) {
-            return (
-              <div className="my-3 overflow-x-auto chat-scroll rounded-xl border border-black/[0.08] dark:border-white/[0.08]">
-                <table>{children}</table>
-              </div>
-            );
-          },
-          a({ href, children }) {
-            return (
-              <a
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#1A73E8] dark:text-[#7CACF8] underline underline-offset-2 hover:opacity-80"
-              >
-                {children}
-              </a>
-            );
-          },
-        }}
+        urlTransform={preserveSafeAndLocalUrls}
+        components={components}
       >
         {content}
       </ReactMarkdown>
+
+      {standaloneImages.length > 0 && (
+        <div className="mt-2 space-y-2">
+          {standaloneImages.map((imgPath) => (
+            <InlineImageCard
+              key={imgPath}
+              rawSrc={imgPath}
+              bridgeConfig={bridgeConfig}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
-}
+});

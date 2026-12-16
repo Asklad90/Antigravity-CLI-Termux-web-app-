@@ -145,7 +145,18 @@ function buildStepPayload(stepUpdate: Record<string, unknown>): {
     (stepUpdate.tool_info as Record<string, unknown> | undefined) || {};
   const params =
     (toolInfo.parameters as Record<string, unknown> | undefined) || {};
-  const output = asString(toolInfo.output) || "";
+  const rawOutput =
+    asString(toolInfo.output) ||
+    asString(stepUpdate.output) ||
+    asString(toolInfo.stdout) ||
+    asString(toolInfo.result) ||
+    "";
+  const rawStderr = asString(toolInfo.stderr) || "";
+  const output = rawStderr
+    ? rawOutput
+      ? `${rawOutput}\n${rawStderr}`
+      : rawStderr
+    : rawOutput;
 
   const pathArg = asString(
     params.Path ??
@@ -175,6 +186,12 @@ function buildStepPayload(stepUpdate: Record<string, unknown>): {
   if (commandArg) payload.command = commandArg;
   if (queryArg) payload.query = queryArg;
   if (urlArg) payload.url = urlArg;
+  if (output) {
+    payload.output =
+      output.length > 12_000
+        ? `…[earlier output truncated]\n${output.slice(-12_000)}`
+        : output;
+  }
 
   // Prefer human-friendly toolSummary when provided by agy (e.g. "Build frontend", "Run tests")
   if (summaryArg && rawToolName.toLowerCase() === "run_command") {
@@ -244,7 +261,9 @@ function buildPrompt(params: {
   }
 
   const sections: string[] = [];
-  const contextLines: string[] = [];
+  const contextLines: string[] = [
+    "Formatting: Never output walls of text. Separate every step or status update with a blank line (\\n\\n), use bold short headers, and list actions as concise bullet points.",
+  ];
 
   if (
     body.profile &&
@@ -396,6 +415,33 @@ export async function runAgyChatTurn(params: {
     let capturedConversationId = resumeConversationId || worker.conversationId || "";
     const collectedSources: Array<{ title: string; uri: string }> = [];
     let staleConversationError = false;
+    let needsParagraphBreak = false;
+    let lastTextTail = "";
+    let lastAgentStepIndex: number | undefined;
+
+    const emitTextChunk = (rawChunk: string) => {
+      if (!rawChunk) return;
+      let chunkToSend = rawChunk;
+
+      if (needsParagraphBreak && streamedText) {
+        needsParagraphBreak = false;
+        const trimmedStart = chunkToSend.replace(/^[ \t]+/, "");
+        const trailingNewlines = (lastTextTail.match(/\n+$/)?.[0] || "").length;
+        const leadingNewlines = (trimmedStart.match(/^\n+/)?.[0] || "").length;
+        const existingNewlines = trailingNewlines + leadingNewlines;
+        if (existingNewlines < 2) {
+          const pad = "\n".repeat(2 - existingNewlines);
+          chunkToSend = `${pad}${trimmedStart}`;
+        }
+      } else {
+        needsParagraphBreak = false;
+      }
+
+      streamedText = true;
+      streamedAnyContent = true;
+      lastTextTail = (lastTextTail + chunkToSend).slice(-4);
+      emitter.send("text", { text: chunkToSend });
+    };
 
     const keepalive = setInterval(() => {
       if (!emitter.isClosed()) {
@@ -436,6 +482,9 @@ export async function runAgyChatTurn(params: {
 
               if (stepType === "tool") {
                 streamedAnyContent = true;
+                if (streamedText) {
+                  needsParagraphBreak = true;
+                }
                 const { step, sources } = buildStepPayload(su);
                 emitter.send("step", step);
                 if (sources && sources.length > 0) {
@@ -465,6 +514,17 @@ export async function runAgyChatTurn(params: {
               }
 
               if (stepType === "agent_response") {
+                const currentStepIndex =
+                  typeof su.step_index === "number" ? su.step_index : undefined;
+                if (
+                  streamedText &&
+                  currentStepIndex !== undefined &&
+                  lastAgentStepIndex !== undefined &&
+                  currentStepIndex !== lastAgentStepIndex
+                ) {
+                  needsParagraphBreak = true;
+                }
+
                 const thoughtChunk =
                   (typeof su.thought_delta === "string" && su.thought_delta) ||
                   (typeof su.thinking_delta === "string" && su.thinking_delta) ||
@@ -478,9 +538,10 @@ export async function runAgyChatTurn(params: {
                 const textChunk =
                   typeof su.text_delta === "string" ? su.text_delta : "";
                 if (textChunk) {
-                  streamedText = true;
-                  streamedAnyContent = true;
-                  emitter.send("text", { text: textChunk });
+                  if (currentStepIndex !== undefined) {
+                    lastAgentStepIndex = currentStepIndex;
+                  }
+                  emitTextChunk(textChunk);
                 }
                 return;
               }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "antigravity-mobile-shell-v9";
+const CACHE_NAME = "antigravity-mobile-shell-v13";
 const API_PREFIXES = [
   "/chat",
   "/health",
@@ -6,6 +6,7 @@ const API_PREFIXES = [
   "/exec",
   "/files",
   "/file",
+  "/media",
   "/sessions",
   "/control",
   "/skills",
@@ -40,18 +41,35 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === "/sw.js") return;
   if (API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return;
 
-  // Network-first for navigation & static assets with offline cache fallback
+  const isNavigation =
+    req.mode === "navigate" ||
+    url.pathname === "/" ||
+    url.pathname === "/index.html";
+
+  // Network-first for navigation & static assets with safe offline cache fallback
   event.respondWith(
-    fetch(req)
+    fetch(req, isNavigation ? { cache: "no-store" } : undefined)
       .then((res) => {
         if (res && res.ok && res.type === "basic") {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          const contentType = (res.headers.get("content-type") || "").toLowerCase();
+          // Never cache an HTML fallback page under a JS/CSS asset URL
+          const isMismatchedAsset =
+            url.pathname.startsWith("/assets/") && contentType.includes("text/html");
+          if (!isMismatchedAsset) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match("/index.html")))
+      .catch(() =>
+        caches.match(req).then((cached) => {
+          if (cached) return cached;
+          return isNavigation ? caches.match("/index.html") : Response.error();
+        })
+      )
   );
 });

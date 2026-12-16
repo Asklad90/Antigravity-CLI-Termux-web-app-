@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, X } from "lucide-react";
 import type { ThinkingStep } from "../types";
@@ -145,7 +145,7 @@ function renderColoredStepLabel(step: ThinkingStep, scheme: StepColorScheme) {
 
 const COLLAPSE_THRESHOLD = 4;
 
-export function ThinkingPanel({
+export const ThinkingPanel = memo(function ThinkingPanel({
   steps = [],
   thought,
   startedAt,
@@ -419,4 +419,4 @@ export function ThinkingPanel({
       </AnimatePresence>
     </div>
   );
-}
+});

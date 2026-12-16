@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
@@ -69,7 +69,7 @@ interface SidebarProps {
   onChangeGlassPreset: (id: LiquidGlassPresetId) => void;
 }
 
-export function Sidebar({
+export const Sidebar = memo(function Sidebar({
   openMobile,
   openDesktop,
   onCloseMobile,
@@ -109,6 +109,22 @@ export function Sidebar({
   const [renameDraft, setRenameDraft] = useState("");
   const [showOrbPicker, setShowOrbPicker] = useState(false);
   const [showGlassPicker, setShowGlassPicker] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(min-width: 1024px)").matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const sidebarVisible = isDesktop ? openDesktop : openMobile;
 
   // Keep Profiles and Recent collapsed whenever the mobile drawer closes
   useEffect(() => {
@@ -667,6 +683,7 @@ export function Sidebar({
                       variant: currentOrb.variant,
                     } as OrbLook)}
                     size={17}
+                    paused={!sidebarVisible}
                   />
                 </span>
                 <span>Thinking orb</span>
@@ -708,6 +725,7 @@ export function Sidebar({
                               variant: preset.variant,
                             } as OrbLook)}
                             size={16}
+                            paused={!sidebarVisible || !showOrbPicker}
                           />
                           <span className="truncate">{preset.label}</span>
                         </button>
@@ -761,39 +779,43 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop floating frosted side panel */}
-      <aside
-        className={`relative z-10 hidden lg:block h-full shrink-0 transition-[width,padding,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden ${
-          openDesktop ? "w-[300px] p-2.5 pr-1 opacity-100" : "w-0 p-0 opacity-0"
-        }`}
-      >
-        <div className="w-[286px] h-full">{sidebarCard}</div>
-      </aside>
+      {/* Desktop floating frosted side panel (only mounted on desktop viewports) */}
+      {isDesktop && (
+        <aside
+          className={`relative z-10 h-full shrink-0 transition-[width,padding,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden ${
+            openDesktop ? "w-[300px] p-2.5 pr-1 opacity-100" : "w-0 p-0 opacity-0"
+          }`}
+        >
+          <div className="w-[286px] h-full">{sidebarCard}</div>
+        </aside>
+      )}
 
-      {/* Mobile floating frosted side panel drawer */}
-      <AnimatePresence>
-        {openMobile && (
-          <div className="fixed inset-0 z-50 lg:hidden flex p-2.5 pt-safe pb-safe">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="fixed inset-0 bg-black/35 dark:bg-black/55 backdrop-blur-[3px]"
-              onClick={onCloseMobile}
-            />
-            <motion.aside
-              initial={{ x: "-105%", opacity: 0.7 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: "-105%", opacity: 0.7 }}
-              transition={{ type: "spring", stiffness: 380, damping: 36, mass: 0.9 }}
-              className="relative z-10 w-[86vw] max-w-[310px] h-full will-change-transform"
-            >
-              {sidebarCard}
-            </motion.aside>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* Mobile floating frosted side panel drawer (GPU-only transform slide) */}
+      {!isDesktop && (
+        <AnimatePresence>
+          {openMobile && (
+            <div className="fixed inset-0 z-50 flex p-2.5 pt-safe pb-safe">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="fixed inset-0 bg-black/45 dark:bg-black/65"
+                onClick={onCloseMobile}
+              />
+              <motion.aside
+                initial={{ x: "-104%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "-104%" }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-10 w-[86vw] max-w-[310px] h-full will-change-transform"
+              >
+                {sidebarCard}
+              </motion.aside>
+            </div>
+          )}
+        </AnimatePresence>
+      )}
     </>
   );
-}
+});

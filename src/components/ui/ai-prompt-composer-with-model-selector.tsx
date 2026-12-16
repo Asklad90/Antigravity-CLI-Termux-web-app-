@@ -8,6 +8,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
+  CornerDownLeft,
   FileCode2,
   FileText,
   FolderGit2,
@@ -25,6 +27,8 @@ import {
 } from 'lucide-react';
 import type { Attachment, TermuxBridgeConfig, TermuxFileEntry } from '../../types';
 import { SLASH_COMMANDS } from '../../lib/profiles';
+import { convertFileToAttachment } from '../../lib/fileAttachments';
+import { loadComposerDraft, saveComposerDraft } from '../../lib/storage';
 import { listTermuxFiles, readTermuxFile } from '../../lib/termuxBridge';
 import { useLiquidGlassSpecular } from './useLiquidGlassSpecular';
 
@@ -50,7 +54,14 @@ export interface AIComposerSubmission {
   capabilities?: AntigravityCapabilityId[];
   attachedFiles: string[];
   files: File[];
+  preloadedAttachments?: Attachment[];
   termuxAttachments?: Attachment[];
+}
+
+export interface QueuedPromptPill {
+  id: string;
+  text: string;
+  attachmentCount?: number;
 }
 
 export interface AIComposerProps {
@@ -66,12 +77,22 @@ export interface AIComposerProps {
   isGenerating?: boolean;
   /** Stop active generation. */
   onStop?: () => void;
+  /** Queued messages waiting to run next or be injected into the active session. */
+  queuedMessages?: QueuedPromptPill[];
+  /** Remove a queued message pill. */
+  onRemoveQueued?: (id: string) => void;
+  /** Interrupt the active run and send this queued message immediately. */
+  onSendQueuedNow?: (id: string) => void;
   /** Optional Termux backend config for browsing workspace files from the composer. */
   bridgeConfig?: TermuxBridgeConfig;
   bridgeConnected?: boolean;
   onOpenBridge?: () => void;
-  /** Receives the prompt and selected browser File objects; connect this to your own AI backend. */
-  onSubmit?: (submission: AIComposerSubmission) => void;
+  /** Session key used to persist & restore unsent prompt drafts across reloads. */
+  draftKey?: string | null;
+  /** External request to restore a prompt (e.g. from a failed turn) back into the composer. */
+  restoreRequest?: { id: number; text: string } | null;
+  /** Receives the prompt and selected browser File objects; return false or throw to preserve the draft. */
+  onSubmit?: (submission: AIComposerSubmission) => boolean | void | Promise<boolean | void>;
 }
 
 interface ModelOption {
@@ -357,13 +378,21 @@ export default function AIComposer({
   showWalkthroughControl = false,
   isGenerating = false,
   onStop,
+  queuedMessages = [],
+  onRemoveQueued,
+  onSendQueuedNow,
   bridgeConfig,
   bridgeConnected = false,
   onOpenBridge,
+  draftKey = null,
+  restoreRequest = null,
   onSubmit,
 }: AIComposerProps = {}) {
   const [theme, setThemeState] = useState<ThemeMode>(initialTheme ?? 'dark');
-  const [promptText, setPromptText] = useState<string>('');
+  const [promptText, setPromptText] = useState<string>(() =>
+    loadComposerDraft(draftKey)
+  );
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [mode, setMode] = useState<ComposerMode>('Build');
   const [modeMenuOpen, setModeMenuOpen] = useState<boolean>(false);
 
@@ -404,8 +433,8 @@ export default function AIComposer({
   const [modelMenuPointerReady, setModelMenuPointerReady] = useState<boolean>(false);
   const [autoPillHovered, setAutoPillHovered] = useState<boolean>(false);
 
-  const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [localAttachments, setLocalAttachments] = useState<Attachment[]>([]);
+  const [readingFilesCount, setReadingFilesCount] = useState<number>(0);
   const [termuxAttachments, setTermuxAttachments] = useState<Attachment[]>([]);
   const [activeCapabilities, setActiveCapabilities] = useState<AntigravityCapabilityId[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState<boolean>(false);
@@ -442,6 +471,75 @@ export default function AIComposer({
   const isHoveringEffortMenuRef = useRef<boolean>(false);
   const hideEffortTimerRef = useRef<number | null>(null);
   const tourTimersRef = useRef<number[]>([]);
+  const isSubmittingRef = useRef<boolean>(false);
+  const promptTextRef = useRef<string>(promptText);
+  promptTextRef.current = promptText;
+  const draftKeyRef = useRef<string | null>(draftKey);
+  const prevDraftKeyRef = useRef<string | null>(draftKey);
+  const lastRestoreIdRef = useRef<number | null>(null);
+
+  // Sync draft bucket when switching between chats (without saving a just-submitted prompt back to __new__)
+  useEffect(() => {
+    const prevKey = prevDraftKeyRef.current;
+    if (prevKey !== draftKey) {
+      if (!isSubmittingRef.current) {
+        saveComposerDraft(prevKey, promptTextRef.current);
+      }
+      prevDraftKeyRef.current = draftKey;
+      draftKeyRef.current = draftKey;
+      if (!isSubmittingRef.current) {
+        setPromptText(loadComposerDraft(draftKey));
+      }
+    }
+  }, [draftKey]);
+
+  // Auto-save unsent draft to localStorage so refreshes or mobile WebView kills never lose long prompts
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      saveComposerDraft(draftKeyRef.current, promptText);
+    }, 180);
+    return () => window.clearTimeout(id);
+  }, [promptText]);
+
+  // Flush draft immediately when tab is hidden or unloaded
+  useEffect(() => {
+    const flushDraft = () => {
+      const liveText = promptInputRef.current?.value ?? promptTextRef.current;
+      saveComposerDraft(draftKeyRef.current, liveText);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushDraft();
+    };
+    window.addEventListener('pagehide', flushDraft);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushDraft);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  // Support restoring a prompt back into the composer (e.g. from a failed turn)
+  useEffect(() => {
+    if (!restoreRequest || restoreRequest.id === lastRestoreIdRef.current) return;
+    lastRestoreIdRef.current = restoreRequest.id;
+    const textToRestore = restoreRequest.text || '';
+    if (!textToRestore) return;
+    setPromptText((prev) => {
+      const existing = prev.trim();
+      if (!existing) return textToRestore;
+      if (existing === textToRestore.trim()) return prev;
+      return `${prev}\n\n${textToRestore}`;
+    });
+    saveComposerDraft(draftKeyRef.current, textToRestore);
+    window.requestAnimationFrame(() => {
+      const el = promptInputRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    });
+  }, [restoreRequest]);
 
   // Load saved favorite models on mount
   useEffect(() => {
@@ -679,14 +777,52 @@ export default function AIComposer({
     promptInputRef.current?.focus();
   };
 
+  const ingestLocalFiles = async (incoming: File[], resetInput?: () => void) => {
+    setReadingFilesCount((c) => c + incoming.length);
+    const loaded: Attachment[] = [];
+    const failedNames: string[] = [];
+
+    try {
+      for (let idx = 0; idx < incoming.length; idx++) {
+        const file = incoming[idx];
+        const fallbackName =
+          file.name || `image-${Date.now()}-${idx + 1}.png`;
+        try {
+          // Read bytes IMMEDIATELY while Android's content:// picker grant is fresh
+          const att = await convertFileToAttachment(file, fallbackName);
+          loaded.push(att);
+        } catch {
+          failedNames.push(fallbackName);
+        }
+      }
+    } finally {
+      // Only reset <input type="file"> AFTER reading completes so Chromium Android
+      // never revokes the underlying File/content URI mid-read.
+      resetInput?.();
+      setReadingFilesCount((c) => Math.max(0, c - incoming.length));
+    }
+
+    if (loaded.length > 0) {
+      setLocalAttachments((prev) => [...prev, ...loaded]);
+    }
+    if (failedNames.length > 0) {
+      setToastMessage(
+        failedNames.length === 1
+          ? `Could not read "${failedNames[0]}". Try picking it again.`
+          : `Could not read ${failedNames.length} files. Try picking them again.`
+      );
+    }
+  };
+
   const handleLocalFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
+    const input = e.target;
+    const fileList = input.files;
     if (!fileList || fileList.length === 0) return;
     const incoming = Array.from(fileList).slice(0, 6);
-    setSelectedFiles((prev) => [...prev, ...incoming]);
-    setAttachedFiles((prev) => [...prev, ...incoming.map((f) => f.name)]);
-    e.target.value = '';
     setAttachMenuOpen(false);
+    void ingestLocalFiles(incoming, () => {
+      input.value = '';
+    });
   };
 
   const handleTextareaPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -703,17 +839,12 @@ export default function AIComposer({
     if (pastedFiles.length > 0) {
       e.preventDefault();
       const incoming = pastedFiles.slice(0, 6);
-      setSelectedFiles((prev) => [...prev, ...incoming]);
-      setAttachedFiles((prev) => [
-        ...prev,
-        ...incoming.map((f, idx) => f.name || `image-${Date.now()}-${idx + 1}.png`),
-      ]);
+      void ingestLocalFiles(incoming);
     }
   };
 
-  const handleRemoveLocalFile = (index: number) => {
-    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
-    setAttachedFiles((prev) => prev.filter((_, i) => i !== index));
+  const handleRemoveLocalAttachment = (id: string) => {
+    setLocalAttachments((prev) => prev.filter((att) => att.id !== id));
   };
 
   const openTermuxDirectory = async (dir?: string) => {
@@ -832,17 +963,44 @@ export default function AIComposer({
     }
   };
 
-  const handleSubmitPrompt = () => {
-    if (isGenerating) return;
+  const handleSubmitPrompt = async () => {
+    if (isSubmittingRef.current) return;
+
     if (isRecording) {
-      recognitionRef.current?.stop();
+      const rec = recognitionRef.current;
+      if (rec) {
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        try {
+          rec.stop();
+        } catch {
+          // Ignore speech stop errors
+        }
+      }
       setIsRecording(false);
     }
 
-    const trimmed = promptText.trim();
-    if (!trimmed && attachedFiles.length === 0 && termuxAttachments.length === 0) {
+    if (readingFilesCount > 0) {
+      setToastMessage('Still loading attached file — try again in a moment.');
+      return;
+    }
+
+    // Read directly from textarea DOM as fallback so uncommitted mobile IME words are never lost
+    const liveText =
+      promptInputRef.current && promptInputRef.current.value.length > 0
+        ? promptInputRef.current.value
+        : promptText;
+    const trimmed = liveText.trim();
+    if (!trimmed && localAttachments.length === 0 && termuxAttachments.length === 0) {
       setToastMessage('Enter a prompt or attach a file to continue.');
       return;
+    }
+
+    const activeDraftKey = draftKeyRef.current;
+    // Persist the draft synchronously right before submit as a crash-proof backup
+    if (liveText.length > 0) {
+      saveComposerDraft(activeDraftKey, liveText);
     }
 
     const submission: AIComposerSubmission = {
@@ -854,34 +1012,55 @@ export default function AIComposer({
       autoMode,
       capabilities: activeCapabilities.length > 0 ? [...activeCapabilities] : undefined,
       attachedFiles: [
-        ...attachedFiles,
+        ...localAttachments.map((a) => a.name),
         ...termuxAttachments.map((t) => t.name),
       ],
-      files: [...selectedFiles],
+      files: [],
+      preloadedAttachments: [...localAttachments],
       termuxAttachments: [...termuxAttachments],
     };
 
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+
     try {
-      onSubmit?.(submission);
-    } catch {
-      setToastMessage('Could not submit prompt. Check your backend connection.');
+      const accepted = await onSubmit?.(submission);
+      if (accepted === false) {
+        setToastMessage('Message could not be sent — your prompt was kept.');
+        return;
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not submit prompt. Your draft was kept.';
+      setToastMessage(msg);
       return;
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
 
+    // Only clear input & saved draft AFTER the submission was safely committed
+    saveComposerDraft(activeDraftKey, '');
+    if (draftKeyRef.current !== activeDraftKey) {
+      saveComposerDraft(draftKeyRef.current, '');
+    }
+    promptTextRef.current = '';
     setPromptText('');
-    setAttachedFiles([]);
-    setSelectedFiles([]);
+    setLocalAttachments([]);
     setTermuxAttachments([]);
     setContextMenuOpen(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       const isTouch = window.matchMedia('(pointer: coarse)').matches;
       if (!isTouch) {
         e.preventDefault();
-        if (isSubmitReady && !isGenerating) {
-          handleSubmitPrompt();
+        if (isSubmitReady && !isSubmittingRef.current) {
+          void handleSubmitPrompt();
         }
       }
     }
@@ -958,8 +1137,10 @@ export default function AIComposer({
     return `${mins}:${secs}`;
   }, [recordingSeconds]);
 
-  const totalAttachmentsCount = attachedFiles.length + termuxAttachments.length;
-  const isSubmitReady = promptText.trim().length > 0 || totalAttachmentsCount > 0;
+  const totalAttachmentsCount = localAttachments.length + termuxAttachments.length;
+  const isSubmitReady =
+    readingFilesCount === 0 &&
+    (promptText.trim().length > 0 || totalAttachmentsCount > 0);
   const showInlineAutoToggle = autoMode && (autoPillHovered || tourHoverAutoPill);
   const composerCardRef = useLiquidGlassSpecular<HTMLDivElement>();
 
@@ -1048,13 +1229,80 @@ export default function AIComposer({
           </div>
         )}
 
+        {/* Queued mid-run messages pill strip */}
+        <AnimatePresence initial={false}>
+          {queuedMessages.length > 0 && (
+            <motion.div
+              key="queued-messages-strip"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.16 }}
+              className="mb-2 flex flex-wrap items-center gap-1.5 px-1"
+            >
+              {queuedMessages.map((item, idx) => (
+                <motion.div
+                  key={item.id}
+                  layout
+                  initial={{ opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.92 }}
+                  transition={{ duration: 0.14 }}
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full lg-pill lg-specular border border-[#1A73E8]/25 dark:border-[#4C8DF6]/30 text-xs max-w-full"
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]" />
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#1A73E8] dark:text-[#8AB4F8] shrink-0">
+                    {queuedMessages.length > 1 ? `Next #${idx + 1}` : 'Queued'}
+                  </span>
+                  <span className="truncate max-w-[170px] sm:max-w-[290px] text-[var(--aic-text-primary)]">
+                    {item.text || 'Attached file(s)'}
+                  </span>
+                  {item.attachmentCount && item.attachmentCount > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.09] text-[10px] font-mono text-[var(--aic-text-muted)] shrink-0">
+                      +{item.attachmentCount}
+                    </span>
+                  ) : null}
+                  {onSendQueuedNow && (
+                    <button
+                      type="button"
+                      onClick={() => onSendQueuedNow(item.id)}
+                      title={
+                        isGenerating
+                          ? 'Stop current run and send now'
+                          : 'Send queued message now'
+                      }
+                      aria-label="Send queued message now"
+                      className="p-1 rounded-full text-[#1A73E8] dark:text-[#8AB4F8] hover:bg-[#1A73E8]/12 dark:hover:bg-[#4C8DF6]/20 transition-colors cursor-pointer shrink-0"
+                    >
+                      <CornerDownLeft className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {onRemoveQueued && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveQueued(item.id)}
+                      title="Remove from queue"
+                      aria-label="Remove queued message"
+                      className="p-1 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-colors cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </motion.div>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Composer Card */}
         <div
           ref={composerCardRef}
           className="rounded-[26px] lg-composer lg-specular transition-colors"
         >
           {/* Active capabilities & attached files strip */}
-          {(totalAttachmentsCount > 0 || activeCapabilities.length > 0) && (
+          {(totalAttachmentsCount > 0 ||
+            readingFilesCount > 0 ||
+            activeCapabilities.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-3">
               {activeCapabilities.map((capId) => {
                 const cap = ANTIGRAVITY_CAPABILITIES.find((c) => c.id === capId);
@@ -1083,23 +1331,36 @@ export default function AIComposer({
                 );
               })}
 
-              {attachedFiles.map((name, index) => (
+              {localAttachments.map((att) => (
                 <div
-                  key={`${name}-${index}`}
-                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-primary)] max-w-[200px]"
+                  key={att.id}
+                  className="inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-xl bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-primary)] max-w-[200px]"
                 >
-                  <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--aic-accent)]" />
-                  <span className="truncate font-mono">{name}</span>
+                  {att.kind === 'image' && att.previewUrl ? (
+                    <img
+                      src={att.previewUrl}
+                      alt={att.name}
+                      className="w-5 h-5 rounded-md object-cover shrink-0 border border-black/10 dark:border-white/10"
+                    />
+                  ) : (
+                    <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--aic-accent)]" />
+                  )}
+                  <span className="truncate font-mono">{att.name}</span>
                   <button
                     type="button"
-                    onClick={() => handleRemoveLocalFile(index)}
-                    aria-label={`Remove ${name}`}
+                    onClick={() => handleRemoveLocalAttachment(att.id)}
+                    aria-label={`Remove ${att.name}`}
                     className="p-0.5 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               ))}
+              {readingFilesCount > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-muted)]">
+                  <span>Loading file...</span>
+                </div>
+              )}
               {termuxAttachments.map((att) => (
                 <div
                   key={att.id}
@@ -1136,7 +1397,9 @@ export default function AIComposer({
               placeholder={
                 isRecording
                   ? 'Listening... tap mic to stop'
-                  : 'Ask Antigravity CLI, type @ for context or / for shortcuts...'
+                  : isGenerating
+                    ? 'Type a follow-up to queue next...'
+                    : 'Ask Antigravity CLI, type @ for context or / for shortcuts...'
               }
               className="w-full bg-transparent text-[15px] leading-relaxed text-[var(--aic-text-primary)] placeholder:text-[var(--aic-text-muted)] focus:outline-none resize-none min-h-[28px] max-h-[168px] chat-scroll"
             />
@@ -1537,7 +1800,7 @@ export default function AIComposer({
               </div>
             </div>
 
-            {/* Right controls: Record + Submit / Stop */}
+            {/* Right controls: Record + separate Stop & Send/Queue buttons */}
             <div className="flex items-center gap-1.5 shrink-0">
               {!isGenerating && (
                 <button
@@ -1569,30 +1832,32 @@ export default function AIComposer({
                 </button>
               )}
 
-              {isGenerating ? (
+              {isGenerating && (
                 <button
                   type="button"
                   onClick={onStop}
                   aria-label="Stop generation"
-                  className="h-10 w-10 rounded-full bg-[var(--aic-submit-bg)] text-[var(--aic-submit-fg)] flex items-center justify-center hover:opacity-90 active:scale-95 transition-transform cursor-pointer shrink-0"
+                  title="Stop current run"
+                  className="h-10 w-10 rounded-full bg-rose-500/12 dark:bg-rose-500/18 border border-rose-500/35 text-rose-600 dark:text-rose-400 flex items-center justify-center hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSubmitPrompt}
-                  disabled={!isSubmitReady}
-                  aria-label="Send prompt"
-                  className={`h-10 w-10 rounded-full flex items-center justify-center transition-all shrink-0 ${
-                    isSubmitReady
-                      ? 'bg-[var(--aic-submit-bg)] text-[var(--aic-submit-fg)] hover:opacity-90 active:scale-95 cursor-pointer'
-                      : 'bg-[var(--aic-submit-disabled-bg)] text-[var(--aic-submit-disabled-fg)] cursor-not-allowed'
-                  }`}
-                >
-                  <ArrowUp className="w-4 h-4" />
-                </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => void handleSubmitPrompt()}
+                disabled={!isSubmitReady || isSubmitting}
+                aria-label={isGenerating ? 'Queue message to send next' : 'Send prompt'}
+                title={isGenerating ? 'Queue message to send next' : 'Send prompt'}
+                className={`h-10 w-10 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                  isSubmitReady && !isSubmitting
+                    ? 'bg-[var(--aic-submit-bg)] text-[var(--aic-submit-fg)] hover:opacity-90 active:scale-95 cursor-pointer'
+                    : 'bg-[var(--aic-submit-disabled-bg)] text-[var(--aic-submit-disabled-fg)] cursor-not-allowed'
+                }`}
+              >
+                <ArrowUp className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </div>
@@ -1666,7 +1931,7 @@ export default function AIComposer({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.18 }}
-                  className="fixed inset-0 bg-black/35 dark:bg-black/60 backdrop-blur-[2px]"
+                  className="fixed inset-0 bg-black/45 dark:bg-black/65"
                   onClick={() => setAttachMenuOpen(false)}
                 />
 
@@ -1674,11 +1939,11 @@ export default function AIComposer({
                   role="dialog"
                   aria-modal="true"
                   aria-label="Antigravity tools and attachments"
-                  initial={{ y: '100%', opacity: 0.9 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: '100%', opacity: 0.9 }}
-                  transition={{ type: 'spring', damping: 32, stiffness: 360 }}
-                  className="relative z-10 w-full sm:max-w-[420px] max-h-[86dvh] flex flex-col rounded-t-[32px] sm:rounded-[32px] lg-sheet lg-specular border-t sm:border overflow-hidden pb-safe"
+                  initial={{ y: '100%' }}
+                  animate={{ y: 0 }}
+                  exit={{ y: '100%' }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="relative z-10 w-full sm:max-w-[420px] max-h-[86dvh] flex flex-col rounded-t-[32px] sm:rounded-[32px] lg-sheet lg-specular border-t sm:border overflow-hidden pb-safe will-change-transform"
                 >
                   {/* Drag handle */}
                   <div className="pt-2.5 pb-3.5 flex justify-center shrink-0">
@@ -1824,7 +2089,7 @@ export default function AIComposer({
         createPortal(
           <div className="fixed inset-0 z-50 pointer-events-auto flex items-end sm:items-center justify-center">
             <div
-              className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+              className="fixed inset-0 bg-black/55"
               onClick={() => setShowTermuxBrowser(false)}
             />
             <div className="relative z-10 w-full sm:max-w-lg max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-3xl lg-sheet lg-specular border-t sm:border overflow-hidden">

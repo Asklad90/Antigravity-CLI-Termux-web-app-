@@ -165,15 +165,15 @@ export function UsageSheet({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/60"
             onClick={onClose}
           />
 
           <motion.div
-            initial={{ y: 40, opacity: 0, scale: 0.98 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 32, opacity: 0, scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 420, damping: 34, mass: 0.85 }}
+            initial={{ y: 28, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 24, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="relative z-10 w-full sm:max-w-xl max-h-[86dvh] flex flex-col rounded-t-3xl sm:rounded-3xl lg-sheet lg-specular border-t sm:border overflow-hidden will-change-transform"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mt-2.5 sm:hidden shrink-0" />

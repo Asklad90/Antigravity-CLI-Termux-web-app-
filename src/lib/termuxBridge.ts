@@ -1,6 +1,7 @@
 import type {
   BridgeHealth,
   ChatMessage,
+  ChatSession,
   GroundingSource,
   ResponseModifier,
   SkillsListResponse,
@@ -697,6 +698,100 @@ export async function deleteTermuxSession(
   }
 }
 
+export interface ServerSessionSummary {
+  sessionId: string;
+  conversationId: string;
+  messageCount: number;
+  cwd: string;
+  model?: string;
+  title?: string;
+  pinned?: boolean;
+  hasTranscript?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export async function fetchTermuxSessions(
+  config: TermuxBridgeConfig
+): Promise<ServerSessionSummary[]> {
+  if (!config.url.trim()) return [];
+  const endpoint = buildUrl(toHttpBaseUrl(config.url), "/sessions");
+  const response = await fetch(endpoint, {
+    method: "GET",
+    headers: authHeaders(config.token, false),
+  });
+  if (!response.ok) return [];
+  const data = (await response.json()) as {
+    ok?: boolean;
+    sessions?: ServerSessionSummary[];
+  };
+  return Array.isArray(data.sessions) ? data.sessions : [];
+}
+
+export async function fetchTermuxSessionMessages(
+  config: TermuxBridgeConfig,
+  sessionId: string
+): Promise<ChatSession | null> {
+  if (!config.url.trim() || !sessionId) return null;
+  const endpoint = buildUrl(
+    toHttpBaseUrl(config.url),
+    `/sessions/${encodeURIComponent(sessionId)}/messages`
+  );
+  const response = await fetch(endpoint, {
+    method: "GET",
+    headers: authHeaders(config.token, false),
+  });
+  if (!response.ok) return null;
+  const data = (await response.json()) as {
+    ok?: boolean;
+    session?: {
+      id: string;
+      title: string;
+      profileId?: string;
+      pinned?: boolean;
+      createdAt: number;
+      updatedAt: number;
+      messageCount?: number;
+      messages?: ChatMessage[];
+    };
+  };
+  if (!data.ok || !data.session) return null;
+  return {
+    id: data.session.id,
+    title: data.session.title || "Recovered conversation",
+    profileId: data.session.profileId || "antigravity-default",
+    pinned: Boolean(data.session.pinned),
+    createdAt: data.session.createdAt,
+    updatedAt: data.session.updatedAt,
+    serverMessageCount:
+      data.session.messageCount ?? data.session.messages?.length ?? 0,
+    messages: Array.isArray(data.session.messages)
+      ? data.session.messages.map((m) => ({ ...m, isStreaming: false }))
+      : [],
+  };
+}
+
+export async function patchTermuxSession(
+  config: TermuxBridgeConfig,
+  sessionId: string,
+  updates: { title?: string; pinned?: boolean }
+): Promise<void> {
+  if (!config.url.trim() || !sessionId) return;
+  try {
+    const endpoint = buildUrl(
+      toHttpBaseUrl(config.url),
+      `/sessions/${encodeURIComponent(sessionId)}`
+    );
+    await fetch(endpoint, {
+      method: "PATCH",
+      headers: authHeaders(config.token, true),
+      body: JSON.stringify(updates),
+    });
+  } catch {
+    // Best-effort sync
+  }
+}
+
 export interface RemoteControlStatusResponse {
   ok: boolean;
   server: {
@@ -847,6 +942,55 @@ export async function fetchUsageData(
     throw new Error(errData.error || `Failed to load usage data (${response.status})`);
   }
   return response.json();
+}
+
+export function isLocalImagePath(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) return false;
+  const clean = trimmed.replace(/^file:\/\//i, "").split(/[?#]/)[0];
+  if (!clean.startsWith("/") && !clean.startsWith("~/")) return false;
+  return /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i.test(clean);
+}
+
+export function normalizeLocalFilePath(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("file://")) {
+    const stripped = trimmed.slice("file://".length);
+    try {
+      return decodeURIComponent(stripped);
+    } catch {
+      return stripped;
+    }
+  }
+  return trimmed;
+}
+
+export function buildTermuxMediaUrl(
+  config: TermuxBridgeConfig,
+  rawSrc: string,
+  options?: { download?: boolean }
+): string | null {
+  const trimmed = rawSrc.trim();
+  if (!trimmed) return null;
+
+  if (/^(https?:\/\/|data:image\/|blob:)/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  if (!config.url.trim()) return null;
+
+  const localPath = normalizeLocalFilePath(trimmed).split(/[?#]/)[0];
+  if (!localPath.startsWith("/") && !localPath.startsWith("~/")) {
+    return null;
+  }
+
+  const endpoint = buildUrl(toHttpBaseUrl(config.url), "/media");
+  const params = new URLSearchParams();
+  params.set("path", localPath);
+  if (options?.download) params.set("download", "1");
+  if (config.token.trim()) params.set("token", config.token.trim());
+  return `${endpoint}?${params.toString()}`;
 }
 
 export function stripMarkdownForSpeech(markdown: string): string {

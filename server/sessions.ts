@@ -6,6 +6,8 @@ export interface StoredSession {
   messageCount: number;
   cwd: string;
   model?: string;
+  title?: string;
+  pinned?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -57,7 +59,10 @@ export class SessionStore {
     return this.map.get(sessionId);
   }
 
-  upsert(sessionId: string, data: Omit<StoredSession, "sessionId" | "createdAt" | "updatedAt">): StoredSession {
+  upsert(
+    sessionId: string,
+    data: Omit<StoredSession, "sessionId" | "createdAt" | "updatedAt">
+  ): StoredSession {
     const existing = this.map.get(sessionId);
     const now = Date.now();
     const record: StoredSession = {
@@ -66,12 +71,30 @@ export class SessionStore {
       messageCount: data.messageCount,
       cwd: data.cwd,
       model: data.model,
+      title: data.title ?? existing?.title,
+      pinned: data.pinned ?? existing?.pinned,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
     this.map.set(sessionId, record);
     this.persist();
     return record;
+  }
+
+  patch(
+    sessionId: string,
+    updates: Partial<Pick<StoredSession, "title" | "pinned">>
+  ): StoredSession | undefined {
+    const existing = this.map.get(sessionId);
+    if (!existing) return undefined;
+    const updated: StoredSession = {
+      ...existing,
+      ...(typeof updates.title === "string" ? { title: updates.title } : {}),
+      ...(typeof updates.pinned === "boolean" ? { pinned: updates.pinned } : {}),
+    };
+    this.map.set(sessionId, updated);
+    this.persist();
+    return updated;
   }
 
   delete(sessionId: string): boolean {

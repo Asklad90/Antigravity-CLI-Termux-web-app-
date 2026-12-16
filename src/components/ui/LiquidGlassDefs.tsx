@@ -29,7 +29,11 @@ export function LiquidGlassDefs({ presetId }: LiquidGlassDefsProps) {
   const opticsKey = `${preset.rimIntensity}:${preset.edgeIntensity}`;
 
   useEffect(() => {
-    if (preset.id === "off") {
+    const isDesktopFinePointer =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+
+    if (preset.id !== "prism" || !isDesktopFinePointer) {
       setMaps(null);
       return;
     }

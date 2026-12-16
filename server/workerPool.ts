@@ -21,6 +21,22 @@ interface ActiveTurn {
   resolve: () => void;
 }
 
+function extractMeaningfulStderr(raw: string): string {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .filter(
+      (line) =>
+        !/^warning:\s+--mode\s+auto\s+is\s+not\s+available:.*continuing\s+in\s+the\s+default\s+mode\.?$/i.test(
+          line
+        )
+    );
+  const joined = lines.join("\n").trim();
+  if (!joined) return "";
+  return joined.length > 600 ? `…${joined.slice(-600)}` : joined;
+}
+
 export class WarmAgyWorker {
   readonly spec: WorkerSpec;
   private child: ChildProcess;
@@ -103,15 +119,32 @@ export class WarmAgyWorker {
       }
     });
 
-    this.child.on("close", (code) => {
+    this.child.on("close", (code, signal) => {
       if (this.stdoutBuffer.trim()) {
         this.handleLine(this.stdoutBuffer);
         this.stdoutBuffer = "";
       }
       this.dead = true;
-      const errMsg =
-        this.stderrBuffer.trim().slice(0, 600) ||
-        `Antigravity CLI exited unexpectedly (code ${code ?? "unknown"}).`;
+      const meaningfulStderr = extractMeaningfulStderr(this.stderrBuffer);
+      const exitDetail = signal
+        ? `signal ${signal}`
+        : `code ${code ?? "unknown"}`;
+
+      let errMsg: string;
+      if (meaningfulStderr) {
+        errMsg = `${meaningfulStderr} (${exitDetail})`;
+      } else if (signal === "SIGKILL") {
+        errMsg =
+          "Antigravity CLI was killed by the OS (SIGKILL — usually Android memory/process limit). Any file edits already made are saved; try continuing the chat.";
+      } else {
+        errMsg = `Antigravity CLI exited unexpectedly (${exitDetail}).`;
+      }
+
+      if (this.activeTurn || !this.ready) {
+        console.error(
+          `[workerPool] agy worker exited (${exitDetail}, model=${this.actualModel || this.spec.model || "default"}, conv=${this.conversationId || "none"}): ${meaningfulStderr || this.stderrBuffer.trim().slice(-300) || "(no stderr)"}`
+        );
+      }
 
       if (!this.ready) {
         this.readyReject(new Error(errMsg));
@@ -223,6 +256,9 @@ export class WarmAgyWorker {
       return;
     }
 
+    // Clear stale stderr from worker boot or previous turns before starting this turn
+    this.stderrBuffer = "";
+
     // Immediately inform caller of the active model/conversation from init
     callbacks.onInit?.({
       conversationId: this.conversationId,
@@ -295,8 +331,11 @@ export class AgyWorkerPool {
   private sessionWorkers = new Map<string, WarmAgyWorker>();
   private standbyWorker: WarmAgyWorker | null = null;
   private standbySpec: Omit<WorkerSpec, "resumeConversationId"> | null = null;
-  private maxSessionWorkers = 3;
-  private idleTtlMs = 15 * 60 * 1000;
+  private maxSessionWorkers =
+    Number(process.env.BRIDGE_MAX_WORKERS) ||
+    (process.platform === "android" ? 1 : 3);
+  private idleTtlMs =
+    process.platform === "android" ? 8 * 60 * 1000 : 15 * 60 * 1000;
   private reaperTimer: NodeJS.Timeout;
 
   constructor() {
@@ -356,6 +395,12 @@ export class AgyWorkerPool {
     }
 
     // 3. Spawn a new persistent worker (resuming conversation if provided)
+    // On Android/Termux, release any unused standby worker before spawning a new one
+    // to keep RAM and child process count low during active turns (replenished when idle).
+    if (process.platform === "android" && this.standbyWorker && !this.standbyWorker.isBusy) {
+      this.standbyWorker.kill();
+      this.standbyWorker = null;
+    }
     this.evictIfFull();
     const worker = new WarmAgyWorker({
       ...spec,

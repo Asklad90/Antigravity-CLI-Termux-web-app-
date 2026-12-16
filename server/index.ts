@@ -11,6 +11,11 @@ import {
 } from "./config.ts";
 import { getAvailableModels, warmModelsCache } from "./models.ts";
 import { SessionStore } from "./sessions.ts";
+import {
+  extractSessionTitleFromTranscript,
+  findTranscriptPath,
+  reconstructConversationFromTranscript,
+} from "./transcripts.ts";
 import { cleanupOldUploads } from "./attachments.ts";
 import { runAgyChatTurn, type ChatRequestBody } from "./agyRunner.ts";
 import { AgyWorkerPool } from "./workerPool.ts";
@@ -152,6 +157,10 @@ app.get("/models", requireAuth, async (req: Request, res: Response) => {
 // POST /chat — streams real Antigravity CLI events via SSE
 app.post("/chat", requireAuth, async (req: Request, res: Response) => {
   const body = (req.body || {}) as ChatRequestBody;
+
+  // Disable request/socket timeouts for long-running multi-step SSE agent turns
+  req.setTimeout(0);
+  res.setTimeout(0);
 
   res.status(200);
   res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -397,9 +406,141 @@ app.get("/file", requireAuth, (req: Request, res: Response) => {
   }
 });
 
-// Session mapping inspection / reset endpoints
+// GET /media — serves local image files for inline rendering in chat messages
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".avif": "image/avif",
+  ".bmp": "image/bmp",
+};
+
+const MAX_MEDIA_BYTES = 30 * 1024 * 1024; // 30 MB
+
+app.get("/media", requireAuth, (req: Request, res: Response) => {
+  const rawParam = typeof req.query.path === "string" ? req.query.path.trim() : "";
+  if (!rawParam) {
+    res.status(400).json({ error: "Missing required 'path' query parameter." });
+    return;
+  }
+
+  let normalized = rawParam;
+  if (normalized.startsWith("file://")) {
+    try {
+      normalized = decodeURIComponent(normalized.slice("file://".length));
+    } catch {
+      normalized = normalized.slice("file://".length);
+    }
+  }
+
+  const targetPath = expandHomePath(normalized, config.defaultCwd);
+  const ext = path.extname(targetPath).toLowerCase();
+  const mimeType = IMAGE_MIME_BY_EXT[ext];
+
+  if (!mimeType) {
+    res.status(415).json({ error: `Unsupported image type: ${ext || "unknown"}` });
+    return;
+  }
+
+  try {
+    if (!fs.existsSync(targetPath)) {
+      res.status(404).json({ error: `Image not found: ${targetPath}` });
+      return;
+    }
+
+    const stat = fs.statSync(targetPath);
+    if (!stat.isFile()) {
+      res.status(400).json({ error: `Not a regular file: ${targetPath}` });
+      return;
+    }
+
+    if (stat.size > MAX_MEDIA_BYTES) {
+      res.status(413).json({ error: "Image exceeds 30 MB limit." });
+      return;
+    }
+
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    if (req.query.download === "1" || req.query.download === "true") {
+      const safeFilename = path.basename(targetPath).replace(/["\\\r\n]/g, "_");
+      res.setHeader("Content-Disposition", `attachment; filename="${safeFilename}"`);
+    }
+
+    fs.createReadStream(targetPath).pipe(res);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to read image.";
+    res.status(500).json({ error: msg });
+  }
+});
+
+// Session mapping inspection / recovery / reset endpoints
 app.get("/sessions", requireAuth, (_req: Request, res: Response) => {
-  res.json({ ok: true, sessions: sessions.list() });
+  const enriched = sessions.list().map((sess) => {
+    const hasTranscript = Boolean(findTranscriptPath(sess.conversationId));
+    let title = sess.title;
+    if (!title && hasTranscript) {
+      title = extractSessionTitleFromTranscript(sess.conversationId) || undefined;
+      if (title) {
+        sessions.patch(sess.sessionId, { title });
+      }
+    }
+    return {
+      ...sess,
+      title: title || "Recovered conversation",
+      hasTranscript,
+    };
+  });
+  res.json({ ok: true, sessions: enriched });
+});
+
+app.get("/sessions/:id/messages", requireAuth, (req: Request, res: Response) => {
+  const sess = sessions.get(req.params.id);
+  if (!sess) {
+    res.status(404).json({ ok: false, error: "Session not found." });
+    return;
+  }
+
+  const { messages, title: derivedTitle } = reconstructConversationFromTranscript(
+    sess.conversationId
+  );
+  const title = sess.title || derivedTitle || "Recovered conversation";
+  if (!sess.title && derivedTitle) {
+    sessions.patch(sess.sessionId, { title: derivedTitle });
+  }
+
+  res.json({
+    ok: true,
+    session: {
+      id: sess.sessionId,
+      conversationId: sess.conversationId,
+      title,
+      profileId: "antigravity-default",
+      pinned: Boolean(sess.pinned),
+      cwd: sess.cwd,
+      model: sess.model,
+      messageCount: Math.max(sess.messageCount, messages.length),
+      createdAt: sess.createdAt,
+      updatedAt: sess.updatedAt,
+      messages,
+    },
+  });
+});
+
+app.patch("/sessions/:id", requireAuth, (req: Request, res: Response) => {
+  const { title, pinned } = (req.body || {}) as {
+    title?: string;
+    pinned?: boolean;
+  };
+  const updated = sessions.patch(req.params.id, {
+    ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}),
+    ...(typeof pinned === "boolean" ? { pinned } : {}),
+  });
+  res.json({ ok: true, updated: Boolean(updated), session: updated });
 });
 
 app.delete("/sessions/:id", requireAuth, (req: Request, res: Response) => {
@@ -487,7 +628,18 @@ app.get("/usage", requireAuth, async (req: Request, res: Response) => {
 
 // Serve built frontend bundle when dist/ exists (single-port Termux convenience!)
 if (fs.existsSync(path.join(distDir, "index.html"))) {
-  app.use(express.static(distDir));
+  app.use(
+    express.static(distDir, {
+      setHeaders: (res, filePath) => {
+        const base = path.basename(filePath);
+        if (base === "index.html" || base === "sw.js") {
+          res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      },
+    })
+  );
   app.get("*", (req: Request, res: Response, next: NextFunction) => {
     if (
       req.path.startsWith("/health") ||
@@ -496,6 +648,7 @@ if (fs.existsSync(path.join(distDir, "index.html"))) {
       req.path.startsWith("/exec") ||
       req.path.startsWith("/files") ||
       req.path.startsWith("/file") ||
+      req.path.startsWith("/media") ||
       req.path.startsWith("/sessions") ||
       req.path.startsWith("/control") ||
       req.path.startsWith("/skills") ||
@@ -504,11 +657,23 @@ if (fs.existsSync(path.join(distDir, "index.html"))) {
       next();
       return;
     }
+    // Never serve index.html for missing JS/CSS/asset files (avoids MIME errors after rebuilds)
+    if (
+      req.path.startsWith("/assets/") ||
+      req.path === "/sw.js" ||
+      /\.(?:js|mjs|css|map|png|jpe?g|gif|webp|svg|ico|woff2?|json|webmanifest)$/i.test(
+        req.path
+      )
+    ) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.sendFile(path.join(distDir, "index.html"));
   });
 }
 
-app.listen(config.port, config.host, () => {
+const server = app.listen(config.port, config.host, () => {
   const { binary, displayCmd } = resolveAgyBinary(config.defaultCliCmd);
   const servingUi = fs.existsSync(path.join(distDir, "index.html"));
   console.log("");
@@ -527,3 +692,7 @@ app.listen(config.port, config.host, () => {
   // Gently warm usage quota cache shortly after boot so opening Usage feels instant
   setTimeout(() => warmUsageCache(config.defaultCliCmd), 4000).unref();
 });
+
+// Prevent Node's default 5-minute requestTimeout from dropping long-running SSE chat turns
+server.requestTimeout = 0;
+server.headersTimeout = 60_000;

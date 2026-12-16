@@ -213,6 +213,13 @@ export function buildGlassDisplacementDataUrl(
  */
 export function attachSpecularPointerHandlers(el: HTMLElement | null): () => void {
   if (!el) return () => {};
+  // Skip hover catchlight tracking on touch devices to avoid layout reads during scroll/taps
+  if (
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(pointer: coarse)").matches
+  ) {
+    return () => {};
+  }
 
   let rafId = 0;
   let nextX = 50;

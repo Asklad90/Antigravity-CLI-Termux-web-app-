@@ -18,14 +18,18 @@ import type {
 import { CLI_PROFILES } from "./lib/profiles";
 import {
   exportSessionAsMarkdown,
+  loadActiveSessionId,
   loadBridgeConfig,
   loadGlassPreset,
   loadOrbPreset,
+  loadQueuedMessages,
   loadSessions,
   loadTheme,
+  saveActiveSessionId,
   saveBridgeConfig,
   saveGlassPreset,
   saveOrbPreset,
+  saveQueuedMessages,
   saveSessions,
   saveTheme,
   type LiquidGlassPresetId,
@@ -34,6 +38,9 @@ import {
 import {
   deleteTermuxSession,
   fetchInstalledSkills,
+  fetchTermuxSessionMessages,
+  fetchTermuxSessions,
+  patchTermuxSession,
   streamTermuxChat,
   testTermuxBridge,
 } from "./lib/termuxBridge";
@@ -45,6 +52,7 @@ import {
 import { Sidebar } from "./components/Sidebar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { MessageItem } from "./components/MessageItem";
+import { LiveToolStatusBar } from "./components/LiveToolStatusBar";
 import { TermuxBridgeSheet } from "./components/TermuxBridgeSheet";
 import { SkillsSheet } from "./components/SkillsSheet";
 import { UsageSheet } from "./components/UsageSheet";
@@ -52,11 +60,13 @@ import { PreviewPanel } from "./components/PreviewPanel";
 import { LiquidGlassDefs } from "./components/ui/LiquidGlassDefs";
 import { useLiquidGlassSpecular } from "./components/ui/useLiquidGlassSpecular";
 import { extractLocalUrlsFromMessages } from "./lib/preview";
+import { convertFilesToAttachments } from "./lib/fileAttachments";
 import AIComposer, {
   type AIComposerSubmission,
   type AntigravityCapabilityId,
   type ComposerMode,
   type EffortLevel,
+  type QueuedPromptPill,
 } from "./components/ui/ai-prompt-composer-with-model-selector";
 
 function makeId(prefix: string): string {
@@ -75,96 +85,6 @@ function effortToThinking(effort: EffortLevel): ThinkingDepth {
   return "deep";
 }
 
-function fileToBase64(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      const idx = result.indexOf(",");
-      resolve(idx >= 0 ? result.slice(idx + 1) : result);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-function isTextLikeFile(file: File): boolean {
-  if (file.type.startsWith("text/")) return true;
-  const ext = file.name.split(".").pop()?.toLowerCase() || "";
-  return [
-    "ts",
-    "tsx",
-    "js",
-    "jsx",
-    "mjs",
-    "cjs",
-    "json",
-    "md",
-    "txt",
-    "log",
-    "sh",
-    "bash",
-    "zsh",
-    "py",
-    "go",
-    "rs",
-    "c",
-    "cpp",
-    "h",
-    "java",
-    "kt",
-    "yaml",
-    "yml",
-    "toml",
-    "env",
-    "ini",
-    "conf",
-    "css",
-    "html",
-    "sql",
-  ].includes(ext);
-}
-
-async function convertFilesToAttachments(files: File[]): Promise<Attachment[]> {
-  const results: Attachment[] = [];
-  for (const file of files) {
-    const id = makeId("att");
-    if (file.type.startsWith("image/")) {
-      const base64Data = await fileToBase64(file);
-      results.push({
-        id,
-        name: file.name,
-        mimeType: file.type,
-        size: file.size,
-        kind: "image",
-        previewUrl: `data:${file.type};base64,${base64Data}`,
-        base64Data,
-      });
-    } else if (isTextLikeFile(file) && file.size < 400_000) {
-      const textContent = await file.text();
-      results.push({
-        id,
-        name: file.name,
-        mimeType: file.type || "text/plain",
-        size: file.size,
-        kind: "text",
-        textContent,
-      });
-    } else {
-      const base64Data = await fileToBase64(file);
-      results.push({
-        id,
-        name: file.name,
-        mimeType: file.type || "application/octet-stream",
-        size: file.size,
-        kind: "document",
-        base64Data,
-      });
-    }
-  }
-  return results;
-}
-
 interface LastSubmissionMeta {
   mode: ComposerMode;
   modelId: string;
@@ -172,6 +92,15 @@ interface LastSubmissionMeta {
   effort: EffortLevel;
   autoMode: boolean;
   capabilities?: AntigravityCapabilityId[];
+}
+
+interface QueuedMessageItem {
+  id: string;
+  sessionId: string | null;
+  prompt: string;
+  attachments: Attachment[];
+  meta: LastSubmissionMeta;
+  createdAt: number;
 }
 
 export default function App() {
@@ -185,7 +114,12 @@ export default function App() {
   const headerTabsRef = useLiquidGlassSpecular<HTMLDivElement>();
   const scrollFabRef = useLiquidGlassSpecular<HTMLButtonElement>();
   const [sessions, setSessions] = useState<ChatSession[]>(() => loadSessions());
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(() => {
+    const savedId = loadActiveSessionId();
+    if (!savedId) return null;
+    const loaded = loadSessions();
+    return loaded.some((s) => s.id === savedId) ? savedId : null;
+  });
   const [activeProfileId, setActiveProfileId] = useState<string>(
     CLI_PROFILES[0].id
   );
@@ -247,6 +181,18 @@ export default function App() {
     };
   });
   const [isGenerating, setIsGenerating] = useState(false);
+  const isGeneratingRef = useRef(false);
+  const [queuedMessages, setQueuedMessages] = useState<QueuedMessageItem[]>(() =>
+    loadQueuedMessages<QueuedMessageItem>()
+  );
+  const queuedMessagesRef = useRef(queuedMessages);
+  queuedMessagesRef.current = queuedMessages;
+  const manualStopRef = useRef(false);
+  const forceRunQueuedIdRef = useRef<string | null>(null);
+  const [restoreRequest, setRestoreRequest] = useState<{
+    id: number;
+    text: string;
+  } | null>(null);
 
   // Termux backend config & health
   const [bridgeConfig, setBridgeConfig] = useState<TermuxBridgeConfig>(() =>
@@ -258,7 +204,12 @@ export default function App() {
   // Scroll & toast state
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
+  const scrollRafRef = useRef<number>(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+  const activeSessionIdRef = useRef<string | null>(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -280,9 +231,37 @@ export default function App() {
     saveTheme(theme);
   }, [theme]);
 
+  // Debounce localStorage persistence so high-frequency streaming chunks
+  // don't synchronously serialize all 60 sessions on every token.
   useEffect(() => {
-    saveSessions(sessions);
-  }, [sessions]);
+    const delay = isGenerating ? 750 : 120;
+    const id = window.setTimeout(() => {
+      saveSessions(sessions);
+    }, delay);
+    return () => window.clearTimeout(id);
+  }, [sessions, isGenerating]);
+
+  // Ensure latest sessions are flushed when hiding or leaving the app
+  useEffect(() => {
+    const flush = () => saveSessions(sessionsRef.current);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    saveActiveSessionId(activeSessionId);
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    saveQueuedMessages(queuedMessages);
+  }, [queuedMessages]);
 
   useEffect(() => {
     saveBridgeConfig(bridgeConfig);
@@ -319,13 +298,24 @@ export default function App() {
     });
   }, []);
 
-  const handleScroll = () => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    isNearBottomRef.current = distance < 140;
-    setShowScrollDown(distance > 180);
-  };
+  const handleScroll = useCallback(() => {
+    if (scrollRafRef.current) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0;
+      const el = scrollContainerRef.current;
+      if (!el) return;
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      isNearBottomRef.current = distance < 140;
+      const nextShow = distance > 180;
+      setShowScrollDown((prev) => (prev === nextShow ? prev : nextShow));
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
 
   const handleTestBridge = useCallback(async (cfg: TermuxBridgeConfig) => {
     setTestingBridge(true);
@@ -395,10 +385,14 @@ export default function App() {
       abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
+      isGeneratingRef.current = true;
       setIsGenerating(true);
 
       const { sessionId, historyForApi, assistantMessageId, meta, modifier, profile } =
         params;
+
+      let hasStreamedText = false;
+      let toolRanSinceLastText = false;
 
       try {
         await streamTermuxChat({
@@ -422,6 +416,9 @@ export default function App() {
           callbacks: {
             onStep: (step) => {
               const now = Date.now();
+              if (hasStreamedText && step.id !== "agy_boot") {
+                toolRanSinceLastText = true;
+              }
               updateAssistantMessage(sessionId, assistantMessageId, (m) => ({
                 ...m,
                 thinkingStartedAt: m.thinkingStartedAt ?? now,
@@ -443,12 +440,28 @@ export default function App() {
               }));
             },
             onText: (chunk) => {
+              if (!chunk) return;
               const now = Date.now();
+              const needsBreak = toolRanSinceLastText && hasStreamedText;
+              if (needsBreak) {
+                toolRanSinceLastText = false;
+              }
+              hasStreamedText = true;
               updateAssistantMessage(sessionId, assistantMessageId, (m) => {
                 const isFirstTextChunk = !m.text && chunk.length > 0;
+                let nextChunk = chunk;
+                if (needsBreak && m.text.length > 0) {
+                  const trimmedStart = nextChunk.replace(/^[ \t]+/, "");
+                  const trailingNewlines = (m.text.match(/\n+$/)?.[0] || "").length;
+                  const leadingNewlines = (trimmedStart.match(/^\n+/)?.[0] || "").length;
+                  const existingNewlines = trailingNewlines + leadingNewlines;
+                  if (existingNewlines < 2) {
+                    nextChunk = `${"\n".repeat(2 - existingNewlines)}${trimmedStart}`;
+                  }
+                }
                 return {
                   ...m,
-                  text: m.text + chunk,
+                  text: m.text + nextChunk,
                   thinkingEndedAt: isFirstTextChunk
                     ? (m.thinkingEndedAt ?? now)
                     : m.thinkingEndedAt,
@@ -511,36 +524,79 @@ export default function App() {
           thinkingSteps: resolveRunningSteps(m.thinkingSteps, now),
           isStreaming: false,
         }));
-        setIsGenerating(false);
-        abortControllerRef.current = null;
+        if (abortControllerRef.current === controller) {
+          isGeneratingRef.current = false;
+          setIsGenerating(false);
+          abortControllerRef.current = null;
+        }
       }
     },
     [bridgeConfig, updateAssistantMessage]
   );
 
+  const enqueueMessage = useCallback(
+    (
+      promptText: string,
+      attachments: Attachment[],
+      meta: LastSubmissionMeta,
+      sessionIdOverride?: string | null
+    ): boolean => {
+      if (!promptText && attachments.length === 0) return false;
+      manualStopRef.current = false;
+      const queuedItem: QueuedMessageItem = {
+        id: makeId("q"),
+        sessionId:
+          sessionIdOverride !== undefined
+            ? sessionIdOverride
+            : activeSessionIdRef.current,
+        prompt: promptText,
+        attachments,
+        meta,
+        createdAt: Date.now(),
+      };
+      const nextQueue = [...queuedMessagesRef.current, queuedItem];
+      queuedMessagesRef.current = nextQueue;
+      setQueuedMessages(nextQueue);
+      saveQueuedMessages(nextQueue);
+      showToast("Queued to send next");
+      return true;
+    },
+    [showToast]
+  );
+
   const dispatchMessage = useCallback(
-    async (
+    (
       promptText: string,
       attachments: Attachment[],
       meta: LastSubmissionMeta
-    ) => {
-      if ((!promptText && attachments.length === 0) || isGenerating) return;
+    ): boolean => {
+      if (!promptText && attachments.length === 0) return false;
 
+      // Never silently drop a message if a generation is already in flight — queue it instead
+      if (isGeneratingRef.current) {
+        return enqueueMessage(promptText, attachments, meta);
+      }
+
+      // Claim generation slot synchronously so concurrent taps or queue drains cannot collide
+      isGeneratingRef.current = true;
+      setIsGenerating(true);
+
+      manualStopRef.current = false;
       setLastMeta(meta);
 
       const routingNote = meta.autoMode
         ? `${meta.mode} · Auto`
         : `${meta.mode} · ${meta.modelName} ${meta.effort}`;
 
+      const now = Date.now();
       const userMsg: ChatMessage = {
         id: makeId("u"),
         role: "user",
         text: promptText,
         attachments: attachments.length > 0 ? attachments : undefined,
-        createdAt: Date.now(),
+        createdAt: now,
       };
 
-      const now = Date.now();
       const assistantMsg: ChatMessage = {
         id: makeId("a"),
         role: "model",
@@ -552,265 +608,558 @@ export default function App() {
         isStreaming: true,
       };
 
-      let targetSessionId = activeSessionId;
+      const currentSessions = sessionsRef.current;
+      const currentActiveId = activeSessionIdRef.current;
+      const existingSession = currentActiveId
+        ? currentSessions.find((s) => s.id === currentActiveId) || null
+        : null;
+
+      let targetSessionId = existingSession ? existingSession.id : makeId("chat");
       let historyForApi: ChatMessage[] = [];
       let sessionProfile = activeProfile;
+      let nextSessions: ChatSession[];
 
-      if (!targetSessionId || !activeSession) {
-        targetSessionId = makeId("chat");
+      if (!existingSession) {
         const newSession: ChatSession = {
           id: targetSessionId,
           title: deriveTitle(promptText || attachments[0]?.name || "New chat"),
           profileId: activeProfile.id,
           messages: [userMsg, assistantMsg],
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
+          createdAt: now,
+          updatedAt: now,
         };
-        setSessions((prev) => [newSession, ...prev]);
+        nextSessions = [newSession, ...currentSessions];
+        activeSessionIdRef.current = targetSessionId;
         setActiveSessionId(targetSessionId);
         historyForApi = [userMsg];
       } else {
         sessionProfile =
-          CLI_PROFILES.find((p) => p.id === activeSession.profileId) ||
+          CLI_PROFILES.find((p) => p.id === existingSession.profileId) ||
           activeProfile;
-        historyForApi = [...activeSession.messages, userMsg];
-        setSessions((prev) =>
-          prev.map((s) =>
-            s.id === targetSessionId
-              ? {
-                  ...s,
-                  title:
-                    s.messages.length === 0
-                      ? deriveTitle(promptText)
-                      : s.title,
-                  updatedAt: Date.now(),
-                  messages: [...s.messages, userMsg, assistantMsg],
-                }
-              : s
-          )
-        );
+        historyForApi = [...existingSession.messages, userMsg];
+        const updatedSession: ChatSession = {
+          ...existingSession,
+          title:
+            existingSession.messages.length === 0
+              ? deriveTitle(promptText || attachments[0]?.name || "New chat")
+              : existingSession.title,
+          updatedAt: now,
+          messages: [...existingSession.messages, userMsg, assistantMsg],
+        };
+        // Keep active session at the front so quota trimming never drops it
+        nextSessions = [
+          updatedSession,
+          ...currentSessions.filter((s) => s.id !== targetSessionId),
+        ];
       }
+
+      // Commit synchronously to ref, React state, and localStorage BEFORE streaming begins
+      sessionsRef.current = nextSessions;
+      setSessions((prev) => {
+        const found = prev.find((s) => s.id === targetSessionId);
+        if (!found) {
+          const fallbackSession = nextSessions.find((s) => s.id === targetSessionId);
+          return fallbackSession ? [fallbackSession, ...prev] : prev;
+        }
+        if (found.messages.some((m) => m.id === userMsg.id)) {
+          return prev;
+        }
+        const merged: ChatSession = {
+          ...found,
+          title:
+            found.messages.length === 0
+              ? deriveTitle(promptText || attachments[0]?.name || "New chat")
+              : found.title,
+          updatedAt: now,
+          messages: [...found.messages, userMsg, assistantMsg],
+        };
+        return [merged, ...prev.filter((s) => s.id !== targetSessionId)];
+      });
+      saveSessions(nextSessions);
 
       requestAnimationFrame(() => scrollToBottom(true));
 
-      await runAssistantTurn({
+      void runAssistantTurn({
         sessionId: targetSessionId,
         historyForApi,
         assistantMessageId: assistantMsg.id,
         meta,
         profile: sessionProfile,
       });
+
+      return true;
     },
-    [
-      activeProfile,
-      activeSession,
-      activeSessionId,
-      isGenerating,
-      runAssistantTurn,
-      scrollToBottom,
-    ]
+    [activeProfile, enqueueMessage, runAssistantTurn, scrollToBottom]
   );
 
   const handleComposerSubmit = useCallback(
-    async (submission: AIComposerSubmission) => {
-      const converted = await convertFilesToAttachments(submission.files);
+    async (submission: AIComposerSubmission): Promise<boolean> => {
+      let converted: Attachment[] = [];
+      if (submission.files.length > 0) {
+        try {
+          converted = await convertFilesToAttachments(submission.files);
+        } catch {
+          throw new Error(
+            "Could not read one of the attached files. Your prompt was kept."
+          );
+        }
+      }
+
       const mergedAttachments = [
+        ...(submission.preloadedAttachments || []),
         ...converted,
         ...(submission.termuxAttachments || []),
       ];
-      await dispatchMessage(submission.prompt, mergedAttachments, {
+      if (!submission.prompt && mergedAttachments.length === 0) {
+        return false;
+      }
+
+      const meta: LastSubmissionMeta = {
         mode: submission.mode,
         modelId: submission.modelId,
         modelName: submission.modelName,
         effort: submission.effort,
         autoMode: submission.autoMode,
         capabilities: submission.capabilities,
-      });
+      };
+
+      if (isGeneratingRef.current) {
+        return enqueueMessage(submission.prompt, mergedAttachments, meta);
+      }
+
+      return dispatchMessage(submission.prompt, mergedAttachments, meta);
     },
-    [dispatchMessage]
+    [dispatchMessage, enqueueMessage]
   );
 
-  const handleStop = () => {
+  const handleStop = useCallback(() => {
+    manualStopRef.current = true;
+    forceRunQueuedIdRef.current = null;
     abortControllerRef.current?.abort();
-  };
+  }, []);
 
-  const handleRegenerate = async (assistantMessageId: string) => {
-    if (!activeSession || isGenerating) return;
-    const idx = activeSession.messages.findIndex((m) => m.id === assistantMessageId);
-    if (idx <= 0) return;
+  const handleRemoveQueued = useCallback((id: string) => {
+    setQueuedMessages((prev) => prev.filter((item) => item.id !== id));
+    if (forceRunQueuedIdRef.current === id) {
+      forceRunQueuedIdRef.current = null;
+    }
+  }, []);
 
-    const historyBefore = activeSession.messages.slice(0, idx);
-    const now = Date.now();
-    const freshAssistant: ChatMessage = {
-      id: makeId("a"),
-      role: "model",
-      text: "",
-      thinkingSteps: [],
-      thinkingStartedAt: now,
-      statusNote: lastMeta.autoMode
-        ? `${lastMeta.mode} · Auto`
-        : `${lastMeta.mode} · ${lastMeta.modelName} ${lastMeta.effort}`,
-      createdAt: now,
-      isStreaming: true,
-    };
+  const handleSendQueuedNow = useCallback(
+    (id: string) => {
+      const target = queuedMessagesRef.current.find((item) => item.id === id);
+      if (!target) return;
 
-    setSessions((prev) =>
-      prev.map((s) =>
-        s.id === activeSession.id
-          ? {
-              ...s,
-              updatedAt: Date.now(),
-              messages: [...historyBefore, freshAssistant],
-            }
-          : s
-      )
+      manualStopRef.current = false;
+      if (isGeneratingRef.current || isGenerating) {
+        forceRunQueuedIdRef.current = id;
+        abortControllerRef.current?.abort();
+        showToast("Stopping current run to send queued message...");
+      } else {
+        const dispatched = dispatchMessage(
+          target.prompt,
+          target.attachments,
+          target.meta
+        );
+        if (dispatched) {
+          setQueuedMessages((prev) => prev.filter((item) => item.id !== id));
+        }
+      }
+    },
+    [dispatchMessage, isGenerating, showToast]
+  );
+
+  // Automatically drain queued mid-run messages once the active run finishes
+  useEffect(() => {
+    if (isGenerating || isGeneratingRef.current || queuedMessages.length === 0) return;
+    if (manualStopRef.current && !forceRunQueuedIdRef.current) return;
+
+    const forcedId = forceRunQueuedIdRef.current;
+    const nextItem = forcedId
+      ? queuedMessages.find((item) => item.id === forcedId)
+      : queuedMessages.find(
+          (item) => item.sessionId === activeSessionId || item.sessionId === null
+        );
+
+    if (!nextItem) {
+      forceRunQueuedIdRef.current = null;
+      return;
+    }
+
+    forceRunQueuedIdRef.current = null;
+    const dispatched = dispatchMessage(
+      nextItem.prompt,
+      nextItem.attachments,
+      nextItem.meta
     );
+    if (dispatched) {
+      setQueuedMessages((prev) => prev.filter((item) => item.id !== nextItem.id));
+    }
+  }, [activeSessionId, dispatchMessage, isGenerating, queuedMessages]);
 
-    await runAssistantTurn({
-      sessionId: activeSession.id,
-      historyForApi: historyBefore,
-      assistantMessageId: freshAssistant.id,
-      meta: lastMeta,
-      profile: activeProfile,
-    });
-  };
+  const activeQueuedPills: QueuedPromptPill[] = useMemo(
+    () =>
+      queuedMessages
+        .filter(
+          (item) => item.sessionId === activeSessionId || item.sessionId === null
+        )
+        .map((item) => ({
+          id: item.id,
+          text: item.prompt,
+          attachmentCount: item.attachments.length,
+        })),
+    [activeSessionId, queuedMessages]
+  );
 
-  const handleModify = async (
-    assistantMessageId: string,
-    modifier: ResponseModifier
-  ) => {
-    if (!activeSession || isGenerating) return;
-    const idx = activeSession.messages.findIndex((m) => m.id === assistantMessageId);
-    if (idx < 0) return;
+  const handleRegenerate = useCallback(
+    async (assistantMessageId: string) => {
+      if (!activeSession || isGenerating) return;
+      const idx = activeSession.messages.findIndex((m) => m.id === assistantMessageId);
+      if (idx <= 0) return;
 
-    const historyUpToAndIncluding = activeSession.messages.slice(0, idx + 1);
-    const now = Date.now();
-    const freshAssistant: ChatMessage = {
-      id: makeId("a"),
-      role: "model",
-      text: "",
-      thinkingSteps: [],
-      thinkingStartedAt: now,
-      statusNote: `Modified · ${modifier}`,
-      createdAt: now,
-      isStreaming: true,
-    };
+      const historyBefore = activeSession.messages.slice(0, idx);
+      const now = Date.now();
+      const freshAssistant: ChatMessage = {
+        id: makeId("a"),
+        role: "model",
+        text: "",
+        thinkingSteps: [],
+        thinkingStartedAt: now,
+        statusNote: lastMeta.autoMode
+          ? `${lastMeta.mode} · Auto`
+          : `${lastMeta.mode} · ${lastMeta.modelName} ${lastMeta.effort}`,
+        createdAt: now,
+        isStreaming: true,
+      };
 
-    setSessions((prev) =>
-      prev.map((s) =>
-        s.id === activeSession.id
-          ? {
-              ...s,
-              updatedAt: Date.now(),
-              messages: [...activeSession.messages.slice(0, idx), freshAssistant],
-            }
-          : s
-      )
-    );
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? {
+                ...s,
+                updatedAt: Date.now(),
+                messages: [...historyBefore, freshAssistant],
+              }
+            : s
+        )
+      );
 
-    await runAssistantTurn({
-      sessionId: activeSession.id,
-      historyForApi: historyUpToAndIncluding,
-      assistantMessageId: freshAssistant.id,
-      meta: lastMeta,
-      modifier,
-      profile: activeProfile,
-    });
-  };
+      await runAssistantTurn({
+        sessionId: activeSession.id,
+        historyForApi: historyBefore,
+        assistantMessageId: freshAssistant.id,
+        meta: lastMeta,
+        profile: activeProfile,
+      });
+    },
+    [activeProfile, activeSession, isGenerating, lastMeta, runAssistantTurn]
+  );
 
-  const handleEditUserMessage = async (userMessageId: string, newText: string) => {
-    if (!activeSession || isGenerating) return;
-    const idx = activeSession.messages.findIndex((m) => m.id === userMessageId);
-    if (idx < 0) return;
+  const handleModify = useCallback(
+    async (assistantMessageId: string, modifier: ResponseModifier) => {
+      if (!activeSession || isGenerating) return;
+      const idx = activeSession.messages.findIndex((m) => m.id === assistantMessageId);
+      if (idx < 0) return;
 
-    const editedUser: ChatMessage = {
-      ...activeSession.messages[idx],
-      text: newText,
-      createdAt: Date.now(),
-    };
-    const historyForApi = [...activeSession.messages.slice(0, idx), editedUser];
-    const now = Date.now();
-    const freshAssistant: ChatMessage = {
-      id: makeId("a"),
-      role: "model",
-      text: "",
-      thinkingSteps: [],
-      thinkingStartedAt: now,
-      statusNote: lastMeta.autoMode
-        ? `${lastMeta.mode} · Auto`
-        : `${lastMeta.mode} · ${lastMeta.modelName} ${lastMeta.effort}`,
-      createdAt: now,
-      isStreaming: true,
-    };
+      const historyUpToAndIncluding = activeSession.messages.slice(0, idx + 1);
+      const now = Date.now();
+      const freshAssistant: ChatMessage = {
+        id: makeId("a"),
+        role: "model",
+        text: "",
+        thinkingSteps: [],
+        thinkingStartedAt: now,
+        statusNote: `Modified · ${modifier}`,
+        createdAt: now,
+        isStreaming: true,
+      };
 
-    setSessions((prev) =>
-      prev.map((s) =>
-        s.id === activeSession.id
-          ? {
-              ...s,
-              updatedAt: Date.now(),
-              messages: [...historyForApi, freshAssistant],
-            }
-          : s
-      )
-    );
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? {
+                ...s,
+                updatedAt: Date.now(),
+                messages: [...activeSession.messages.slice(0, idx), freshAssistant],
+              }
+            : s
+        )
+      );
 
-    await runAssistantTurn({
-      sessionId: activeSession.id,
-      historyForApi,
-      assistantMessageId: freshAssistant.id,
-      meta: lastMeta,
-      profile: activeProfile,
-    });
-  };
+      await runAssistantTurn({
+        sessionId: activeSession.id,
+        historyForApi: historyUpToAndIncluding,
+        assistantMessageId: freshAssistant.id,
+        meta: lastMeta,
+        modifier,
+        profile: activeProfile,
+      });
+    },
+    [activeProfile, activeSession, isGenerating, lastMeta, runAssistantTurn]
+  );
 
-  const handleNewChat = () => {
+  const handleEditUserMessage = useCallback(
+    async (userMessageId: string, newText: string) => {
+      if (!activeSession || isGenerating) return;
+      const idx = activeSession.messages.findIndex((m) => m.id === userMessageId);
+      if (idx < 0) return;
+
+      const editedUser: ChatMessage = {
+        ...activeSession.messages[idx],
+        text: newText,
+        createdAt: Date.now(),
+      };
+      const historyForApi = [...activeSession.messages.slice(0, idx), editedUser];
+      const now = Date.now();
+      const freshAssistant: ChatMessage = {
+        id: makeId("a"),
+        role: "model",
+        text: "",
+        thinkingSteps: [],
+        thinkingStartedAt: now,
+        statusNote: lastMeta.autoMode
+          ? `${lastMeta.mode} · Auto`
+          : `${lastMeta.mode} · ${lastMeta.modelName} ${lastMeta.effort}`,
+        createdAt: now,
+        isStreaming: true,
+      };
+
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? {
+                ...s,
+                updatedAt: Date.now(),
+                messages: [...historyForApi, freshAssistant],
+              }
+            : s
+        )
+      );
+
+      await runAssistantTurn({
+        sessionId: activeSession.id,
+        historyForApi,
+        assistantMessageId: freshAssistant.id,
+        meta: lastMeta,
+        profile: activeProfile,
+      });
+    },
+    [activeProfile, activeSession, isGenerating, lastMeta, runAssistantTurn]
+  );
+
+  const handleNewChat = useCallback(() => {
     if (isGenerating) {
       abortControllerRef.current?.abort();
     }
     setActiveSessionId(null);
     setActiveTab("chat");
-  };
+  }, [isGenerating]);
 
-  const handleSelectProfile = (profileId: string) => {
-    const profile = CLI_PROFILES.find((p) => p.id === profileId);
-    if (!profile) return;
-    setActiveProfileId(profile.id);
-    setActiveTab("chat");
-    if (activeSession && activeSession.messages.length > 0) {
-      setActiveSessionId(null);
-    }
-  };
+  const handleSelectProfile = useCallback(
+    (profileId: string) => {
+      const profile = CLI_PROFILES.find((p) => p.id === profileId);
+      if (!profile) return;
+      setActiveProfileId(profile.id);
+      setActiveTab("chat");
+      if (activeSession && activeSession.messages.length > 0) {
+        setActiveSessionId(null);
+      }
+    },
+    [activeSession]
+  );
 
-  const handleExportSession = (id: string) => {
-    const session = sessions.find((s) => s.id === id);
-    if (!session) return;
-    const md = exportSessionAsMarkdown(session);
-    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${session.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "chat"}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Exported conversation as Markdown");
-  };
+  const handleExportSession = useCallback(
+    (id: string) => {
+      const session = sessionsRef.current.find((s) => s.id === id);
+      if (!session) return;
+      const md = exportSessionAsMarkdown(session);
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${session.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "chat"}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Exported conversation as Markdown");
+    },
+    [showToast]
+  );
 
-  const handleCopyText = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast("Copied to clipboard");
-    } catch {
-      // Ignore clipboard error
-    }
-  };
+  const handleCopyText = useCallback(
+    async (text: string) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("Copied to clipboard");
+      } catch {
+        // Ignore clipboard error
+      }
+    },
+    [showToast]
+  );
+
+  const handleCloseMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
+  const handleCloseDesktopSidebar = useCallback(() => setDesktopSidebarOpen(false), []);
+  const handleOpenBridgeSheet = useCallback(() => setBridgeSheetOpen(true), []);
+  const handleOpenSkillsSheet = useCallback(() => setSkillsSheetOpen(true), []);
+  const handleOpenUsageSheet = useCallback(() => setUsageSheetOpen(true), []);
+
+  const handleRestorePromptToComposer = useCallback(
+    (text: string) => {
+      if (!text.trim()) return;
+      setRestoreRequest({ id: Date.now(), text });
+      showToast("Prompt restored to input");
+    },
+    [showToast]
+  );
+
+  const hydrateSessionFromServer = useCallback(
+    async (sessionId: string) => {
+      try {
+        const recovered = await fetchTermuxSessionMessages(bridgeConfig, sessionId);
+        if (!recovered || recovered.messages.length === 0) return;
+        setSessions((prev) => {
+          const exists = prev.some((s) => s.id === sessionId);
+          if (!exists) {
+            return [recovered, ...prev].sort((a, b) => b.updatedAt - a.updatedAt);
+          }
+          return prev.map((s) => {
+            if (s.id !== sessionId) return s;
+
+            // Never clobber an active streaming turn or unsynced local messages!
+            const hasStreaming = s.messages.some((m) => m.isStreaming);
+            const lastRecoveredAt =
+              recovered.messages[recovered.messages.length - 1]?.createdAt ?? 0;
+
+            // Detect trailing local messages (e.g. brand-new user prompt + streaming/failed assistant reply)
+            // that are not present in the recovered server transcript.
+            const recoveredUserTexts = new Set(
+              recovered.messages
+                .filter((m) => m.role === "user")
+                .map((m) => m.text.trim())
+            );
+
+            let trailingLocal: ChatMessage[] = [];
+            if (hasStreaming) {
+              // Find the start of the active turn (the streaming assistant message and its user prompt)
+              let activeStart = s.messages.length - 1;
+              while (activeStart > 0 && s.messages[activeStart].isStreaming) {
+                activeStart--;
+              }
+              if (s.messages[activeStart]?.role !== "user") {
+                activeStart = Math.max(0, s.messages.length - 1);
+              }
+              trailingLocal = s.messages.slice(activeStart);
+            } else {
+              // Preserve any newer local messages (e.g. failed turn that never reached transcript)
+              let idx = s.messages.length;
+              while (idx > 0) {
+                const candidate = s.messages[idx - 1];
+                const isNewer = candidate.createdAt > lastRecoveredAt;
+                const isUnsyncedUser =
+                  candidate.role === "user" &&
+                  !recoveredUserTexts.has(candidate.text.trim());
+                const isErroredAssistant =
+                  candidate.role === "model" && Boolean(candidate.error);
+                if (isNewer && (isUnsyncedUser || isErroredAssistant)) {
+                  idx--;
+                } else {
+                  break;
+                }
+              }
+              if (idx < s.messages.length) {
+                trailingLocal = s.messages.slice(idx);
+              }
+            }
+
+            // Don't clobber if local already has at least as many messages
+            if (s.messages.length >= recovered.messages.length) {
+              return {
+                ...s,
+                serverMessageCount: Math.max(
+                  s.serverMessageCount ?? 0,
+                  recovered.messages.length
+                ),
+              };
+            }
+
+            // If a local turn was sent before hydration completed, merge history + trailing local turn
+            const mergedMessages =
+              trailingLocal.length > 0
+                ? [...recovered.messages, ...trailingLocal]
+                : recovered.messages;
+
+            return {
+              ...s,
+              title: s.title || recovered.title,
+              messages: mergedMessages,
+              serverMessageCount: recovered.messages.length,
+              updatedAt: Math.max(s.updatedAt, recovered.updatedAt),
+            };
+          });
+        });
+      } catch {
+        // Non-blocking recovery
+      }
+    },
+    [bridgeConfig]
+  );
+
+  const handleSelectSession = useCallback(
+    (id: string) => {
+      if (isGenerating) abortControllerRef.current?.abort();
+      setActiveSessionId(id);
+      setActiveTab("chat");
+      const target = sessionsRef.current.find((s) => s.id === id);
+      if (
+        target &&
+        (target.messages.length === 0 ||
+          (target.serverMessageCount &&
+            target.messages.length < target.serverMessageCount))
+      ) {
+        void hydrateSessionFromServer(id);
+      }
+    },
+    [hydrateSessionFromServer, isGenerating]
+  );
+
+  const handleRenameSession = useCallback(
+    (id: string, title: string) => {
+      setSessions((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, title } : s))
+      );
+      void patchTermuxSession(bridgeConfig, id, { title });
+    },
+    [bridgeConfig]
+  );
+
+  const handleTogglePinSession = useCallback(
+    (id: string) => {
+      const current = sessionsRef.current.find((s) => s.id === id);
+      const nextPinned = !current?.pinned;
+      setSessions((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, pinned: nextPinned } : s))
+      );
+      void patchTermuxSession(bridgeConfig, id, { pinned: nextPinned });
+    },
+    [bridgeConfig]
+  );
+
+  const handleDeleteSession = useCallback(
+    (id: string) => {
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      setActiveSessionId((curr) => (curr === id ? null : curr));
+      void deleteTermuxSession(bridgeConfig, id);
+    },
+    [bridgeConfig]
+  );
 
   const bridgeConnected = Boolean(bridgeHealth?.ok);
 
-  // Keep sidebar skills count badge fresh once bridge is reachable
+  // Keep sidebar skills count badge fresh & reconcile server-side sessions once bridge is reachable
   useEffect(() => {
     if (!bridgeConnected) return;
     let cancelled = false;
+
     void fetchInstalledSkills(bridgeConfig)
       .then((res) => {
         if (!cancelled) {
@@ -820,23 +1169,89 @@ export default function App() {
       .catch(() => {
         // Non-blocking badge fetch
       });
+
+    void fetchTermuxSessions(bridgeConfig)
+      .then((serverList) => {
+        if (cancelled || serverList.length === 0) return;
+
+        const existingById = new Map(sessionsRef.current.map((s) => [s.id, s]));
+        const idsToHydrate: string[] = [];
+        for (const srv of serverList) {
+          if (!srv.hasTranscript) continue;
+          const local = existingById.get(srv.sessionId);
+          if (!local || local.messages.length < srv.messageCount) {
+            idsToHydrate.push(srv.sessionId);
+          }
+        }
+
+        setSessions((prev) => {
+          const byId = new Map(prev.map((s) => [s.id, s]));
+          let changed = false;
+
+          for (const srv of serverList) {
+            if (!srv.hasTranscript) continue;
+            const local = byId.get(srv.sessionId);
+            if (!local) {
+              changed = true;
+              byId.set(srv.sessionId, {
+                id: srv.sessionId,
+                title: srv.title || "Recovered conversation",
+                profileId: CLI_PROFILES[0].id,
+                messages: [],
+                pinned: Boolean(srv.pinned),
+                serverMessageCount: srv.messageCount,
+                createdAt: srv.createdAt,
+                updatedAt: srv.updatedAt,
+              });
+            } else if (
+              local.messages.length < srv.messageCount ||
+              local.serverMessageCount !== srv.messageCount
+            ) {
+              changed = true;
+              byId.set(srv.sessionId, {
+                ...local,
+                serverMessageCount: srv.messageCount,
+                updatedAt: Math.max(local.updatedAt, srv.updatedAt),
+              });
+            }
+          }
+
+          if (!changed) return prev;
+          return Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+        });
+
+        // Pre-hydrate up to the 3 most recent missing/out-of-sync sessions right away
+        for (const sid of idsToHydrate.slice(0, 3)) {
+          if (!cancelled) {
+            void hydrateSessionFromServer(sid);
+          }
+        }
+      })
+      .catch(() => {
+        // Non-blocking session sync
+      });
+
     return () => {
       cancelled = true;
     };
-  }, [bridgeConnected, bridgeConfig]);
+  }, [bridgeConnected, bridgeConfig, hydrateSessionFromServer]);
   const messages = activeSession?.messages || [];
   const lastMessage = messages[messages.length - 1];
+  const lastStep =
+    lastMessage?.thinkingSteps && lastMessage.thinkingSteps.length > 0
+      ? lastMessage.thinkingSteps[lastMessage.thinkingSteps.length - 1]
+      : undefined;
   const streamingScrollTrigger = lastMessage
-    ? `${lastMessage.id}:${lastMessage.text.length}:${lastMessage.thinkingSteps?.length ?? 0}`
+    ? `${lastMessage.id}:${lastMessage.text.length}:${lastMessage.thinkingSteps?.length ?? 0}:${lastStep?.status ?? ""}`
     : "";
 
-  // Smoothly follow incoming steps & tokens while user is near the bottom
+  // Follow incoming steps & tokens smoothly without fighting queued smooth-scroll animations
   useEffect(() => {
     if (!isGenerating || !isNearBottomRef.current) return;
     const el = scrollContainerRef.current;
     if (!el) return;
     const id = requestAnimationFrame(() => {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      el.scrollTop = el.scrollHeight;
     });
     return () => cancelAnimationFrame(id);
   }, [isGenerating, streamingScrollTrigger]);
@@ -844,9 +1259,20 @@ export default function App() {
     () => extractLocalUrlsFromMessages(messages),
     [messages]
   );
-  const lastAssistantId = [...messages]
-    .reverse()
-    .find((m) => m.role === "model")?.id;
+  const { lastAssistantId, prevUserPrompts } = useMemo(() => {
+    let lastId: string | undefined;
+    let lastUserText: string | undefined;
+    const map = new Map<string, string | undefined>();
+    for (const m of messages) {
+      if (m.role === "user") {
+        lastUserText = m.text;
+      } else {
+        lastId = m.id;
+        map.set(m.id, lastUserText);
+      }
+    }
+    return { lastAssistantId: lastId, prevUserPrompts: map };
+  }, [messages]);
 
   return (
     <div className="lg-ambient-stage h-dvh w-full flex overflow-hidden bg-white dark:bg-black text-[#111318] dark:text-[#EDEDED]">
@@ -854,8 +1280,8 @@ export default function App() {
       <Sidebar
         openMobile={mobileSidebarOpen}
         openDesktop={desktopSidebarOpen}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
-        onCloseDesktop={() => setDesktopSidebarOpen(false)}
+        onCloseMobile={handleCloseMobileSidebar}
+        onCloseDesktop={handleCloseDesktopSidebar}
         sessions={sessions}
         activeSessionId={activeSessionId}
         profiles={CLI_PROFILES}
@@ -869,31 +1295,15 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onNewChat={handleNewChat}
-        onSelectSession={(id) => {
-          if (isGenerating) abortControllerRef.current?.abort();
-          setActiveSessionId(id);
-          setActiveTab("chat");
-        }}
+        onSelectSession={handleSelectSession}
         onSelectProfile={handleSelectProfile}
-        onRenameSession={(id, title) =>
-          setSessions((prev) =>
-            prev.map((s) => (s.id === id ? { ...s, title } : s))
-          )
-        }
-        onTogglePinSession={(id) =>
-          setSessions((prev) =>
-            prev.map((s) => (s.id === id ? { ...s, pinned: !s.pinned } : s))
-          )
-        }
-        onDeleteSession={(id) => {
-          setSessions((prev) => prev.filter((s) => s.id !== id));
-          if (activeSessionId === id) setActiveSessionId(null);
-          void deleteTermuxSession(bridgeConfig, id);
-        }}
+        onRenameSession={handleRenameSession}
+        onTogglePinSession={handleTogglePinSession}
+        onDeleteSession={handleDeleteSession}
         onExportSession={handleExportSession}
-        onOpenBridge={() => setBridgeSheetOpen(true)}
-        onOpenSkills={() => setSkillsSheetOpen(true)}
-        onOpenUsage={() => setUsageSheetOpen(true)}
+        onOpenBridge={handleOpenBridgeSheet}
+        onOpenSkills={handleOpenSkillsSheet}
+        onOpenUsage={handleOpenUsageSheet}
         installedSkillsCount={installedSkillsCount}
         onSetTheme={setTheme}
         onChangeOrbPreset={setOrbPresetId}
@@ -1024,6 +1434,9 @@ export default function App() {
                   <MessageItem
                     key={msg.id}
                     message={msg}
+                    previousUserPrompt={
+                      msg.role === "model" ? prevUserPrompts.get(msg.id) : undefined
+                    }
                     isLastAssistant={msg.id === lastAssistantId}
                     isGenerating={isGenerating}
                     bridgeConfig={bridgeConfig}
@@ -1033,9 +1446,19 @@ export default function App() {
                     onRegenerate={handleRegenerate}
                     onModify={handleModify}
                     onEditUserMessage={handleEditUserMessage}
-                    onOpenBridge={() => setBridgeSheetOpen(true)}
+                    onRestorePrompt={handleRestorePromptToComposer}
+                    onOpenBridge={handleOpenBridgeSheet}
                   />
                 ))}
+
+                <LiveToolStatusBar
+                  steps={
+                    lastMessage?.role === "model"
+                      ? lastMessage.thinkingSteps
+                      : undefined
+                  }
+                  isGenerating={isGenerating}
+                />
               </div>
             )}
           </main>
@@ -1067,9 +1490,14 @@ export default function App() {
               showWalkthroughControl={false}
               isGenerating={isGenerating}
               onStop={handleStop}
+              queuedMessages={activeQueuedPills}
+              onRemoveQueued={handleRemoveQueued}
+              onSendQueuedNow={handleSendQueuedNow}
               bridgeConfig={bridgeConfig}
               bridgeConnected={bridgeConnected}
-              onOpenBridge={() => setBridgeSheetOpen(true)}
+              onOpenBridge={handleOpenBridgeSheet}
+              draftKey={activeSessionId}
+              restoreRequest={restoreRequest}
               onSubmit={handleComposerSubmit}
             />
           </div>
@@ -1104,7 +1532,7 @@ export default function App() {
         config={bridgeConfig}
         bridgeConnected={bridgeConnected}
         onClose={() => setSkillsSheetOpen(false)}
-        onOpenBridge={() => setBridgeSheetOpen(true)}
+        onOpenBridge={handleOpenBridgeSheet}
         onNotify={showToast}
         onSkillsCountChange={setInstalledSkillsCount}
       />
@@ -1115,7 +1543,7 @@ export default function App() {
         bridgeConnected={bridgeConnected}
         sessions={sessions}
         onClose={() => setUsageSheetOpen(false)}
-        onOpenBridge={() => setBridgeSheetOpen(true)}
+        onOpenBridge={handleOpenBridgeSheet}
       />
 
       <AnimatePresence>

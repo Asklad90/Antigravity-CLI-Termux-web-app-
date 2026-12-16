@@ -61,6 +61,7 @@ export interface ChatSession {
   profileId: string;
   messages: ChatMessage[];
   pinned?: boolean;
+  serverMessageCount?: number;
   createdAt: number;
   updatedAt: number;
 }

@@ -1,6 +1,7 @@
 import type { ChatSession, TermuxBridgeConfig } from "../types";
 
 const SESSIONS_KEY = "antigravity_mobile_sessions_v1";
+const ACTIVE_SESSION_KEY = "antigravity_mobile_active_session_v1";
 const BRIDGE_KEY = "antigravity_mobile_bridge_v2";
 const THEME_KEY = "antigravity_mobile_theme_v1";
 
@@ -42,22 +43,97 @@ export function loadSessions(): ChatSession[] {
   }
 }
 
-export function saveSessions(sessions: ChatSession[]): void {
-  try {
-    const compact = sessions.slice(0, 60).map((session) => ({
-      ...session,
-      messages: session.messages.map((msg) => ({
-        ...msg,
-        isStreaming: false,
-        attachments: msg.attachments?.map((att) => ({
-          ...att,
-          base64Data: att.kind === "image" ? undefined : att.base64Data,
-        })),
+function sanitizeSessionForStorage(
+  session: ChatSession,
+  stripThoughts: boolean
+): ChatSession {
+  return {
+    ...session,
+    messages: session.messages.map((msg) => ({
+      ...msg,
+      isStreaming: false,
+      thought: stripThoughts ? undefined : msg.thought,
+      thinkingSteps: stripThoughts
+        ? undefined
+        : msg.thinkingSteps?.map((step) => {
+            if (!step.meta || typeof step.meta.output !== "string") return step;
+            const { output: _droppedOutput, ...restMeta } = step.meta;
+            return { ...step, meta: restMeta };
+          }),
+      attachments: msg.attachments?.map((att) => ({
+        ...att,
+        // Never persist multi-MB inline base64 blobs or data URLs into localStorage
+        base64Data: undefined,
+        previewUrl:
+          att.previewUrl &&
+          !att.previewUrl.startsWith("data:") &&
+          !att.previewUrl.startsWith("blob:")
+            ? att.previewUrl
+            : undefined,
+        textContent:
+          att.textContent && att.textContent.length > 16_000
+            ? `${att.textContent.slice(0, 16_000)}\n…[truncated in cache]`
+            : att.textContent,
       })),
-    }));
+    })),
+  };
+}
+
+export function saveSessions(sessions: ChatSession[]): void {
+  const ordered = sessions.slice(0, 60);
+
+  // Pass 1: save all sessions with inline binary/data URLs stripped
+  try {
+    const compact = ordered.map((s) => sanitizeSessionForStorage(s, false));
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(compact));
+    return;
   } catch {
-    // Ignore storage quota errors gracefully
+    // Fall through to smaller representation
+  }
+
+  // Pass 2: strip thoughts/steps from older sessions (keep latest 6 full)
+  try {
+    const slimmer = ordered.map((s, idx) =>
+      sanitizeSessionForStorage(s, idx >= 6)
+    );
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(slimmer));
+    return;
+  } catch {
+    // Fall through to trimming oldest sessions
+  }
+
+  // Pass 3: progressively drop oldest sessions so newest chats are NEVER lost
+  for (let limit = Math.min(ordered.length, 30); limit >= 1; limit = Math.floor(limit / 2)) {
+    try {
+      const trimmed = ordered
+        .slice(0, limit)
+        .map((s, idx) => sanitizeSessionForStorage(s, idx >= 2));
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(trimmed));
+      return;
+    } catch {
+      if (limit === 1) break;
+    }
+  }
+}
+
+export function loadActiveSessionId(): string | null {
+  try {
+    const saved = localStorage.getItem(ACTIVE_SESSION_KEY);
+    return saved && saved.trim() ? saved.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveSessionId(sessionId: string | null): void {
+  try {
+    if (sessionId) {
+      localStorage.setItem(ACTIVE_SESSION_KEY, sessionId);
+    } else {
+      localStorage.removeItem(ACTIVE_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -321,4 +397,108 @@ export function saveActivePreviewUrl(url: string): void {
     // Ignore storage errors
   }
 }
+
+const COMPOSER_DRAFTS_KEY = "antigravity_mobile_composer_drafts_v1";
+const QUEUED_MESSAGES_KEY = "antigravity_mobile_queued_messages_v1";
+
+function draftBucketKey(sessionId: string | null | undefined): string {
+  return sessionId && sessionId.trim() ? sessionId.trim() : "__new__";
+}
+
+export function loadComposerDraft(sessionId: string | null | undefined): string {
+  try {
+    const raw = localStorage.getItem(COMPOSER_DRAFTS_KEY);
+    if (!raw) return "";
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return "";
+    const val = parsed[draftBucketKey(sessionId)];
+    return typeof val === "string" ? val : "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveComposerDraft(
+  sessionId: string | null | undefined,
+  text: string
+): void {
+  try {
+    const key = draftBucketKey(sessionId);
+    const raw = localStorage.getItem(COMPOSER_DRAFTS_KEY);
+    const parsed: Record<string, string> =
+      raw && typeof JSON.parse(raw) === "object" && JSON.parse(raw) !== null
+        ? (JSON.parse(raw) as Record<string, string>)
+        : {};
+
+    if (text.length > 0) {
+      // Delete and re-insert so most recent drafts stay at the end
+      delete parsed[key];
+      parsed[key] = text;
+      const keys = Object.keys(parsed);
+      while (keys.length > 20) {
+        const oldest = keys.shift();
+        if (oldest) delete parsed[oldest];
+      }
+    } else {
+      delete parsed[key];
+    }
+
+    if (Object.keys(parsed).length === 0) {
+      localStorage.removeItem(COMPOSER_DRAFTS_KEY);
+    } else {
+      localStorage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(parsed));
+    }
+  } catch {
+    // Ignore storage quota / access errors
+  }
+}
+
+export function loadQueuedMessages<T>(): T[] {
+  try {
+    const raw = localStorage.getItem(QUEUED_MESSAGES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveQueuedMessages<
+  T extends {
+    attachments?: Array<{
+      base64Data?: string;
+      previewUrl?: string;
+      textContent?: string;
+    }>;
+  },
+>(items: T[]): void {
+  try {
+    if (items.length === 0) {
+      localStorage.removeItem(QUEUED_MESSAGES_KEY);
+      return;
+    }
+    const sanitized = items.slice(0, 20).map((item) => ({
+      ...item,
+      attachments: item.attachments?.map((att) => ({
+        ...att,
+        base64Data: undefined,
+        previewUrl:
+          att.previewUrl &&
+          !att.previewUrl.startsWith("data:") &&
+          !att.previewUrl.startsWith("blob:")
+            ? att.previewUrl
+            : undefined,
+        textContent:
+          att.textContent && att.textContent.length > 16_000
+            ? `${att.textContent.slice(0, 16_000)}\n…[truncated in cache]`
+            : att.textContent,
+      })),
+    }));
+    localStorage.setItem(QUEUED_MESSAGES_KEY, JSON.stringify(sanitized));
+  } catch {
+    // Ignore storage quota / access errors
+  }
+}
+
 
