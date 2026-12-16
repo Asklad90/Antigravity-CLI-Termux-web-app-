@@ -118,16 +118,14 @@ public class MainActivity extends AppCompatActivity {
         insetsController.setAppearanceLightStatusBars(false);
         insetsController.setAppearanceLightNavigationBars(false);
 
+        WebViewAssetLoader.AssetsPathHandler assetsHandler =
+                new WebViewAssetLoader.AssetsPathHandler(this);
         assetLoader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this) {
-                    @Nullable
-                    @Override
-                    public WebResourceResponse handle(@NonNull String path) {
-                        String normalized = (path == null || path.isEmpty() || "/".equals(path))
-                                ? "index.html"
-                                : path;
-                        return super.handle("www/" + normalized);
-                    }
+                .addPathHandler("/", path -> {
+                    String normalized = (path == null || path.isEmpty() || "/".equals(path))
+                            ? "index.html"
+                            : path;
+                    return assetsHandler.handle("www/" + normalized);
                 })
                 .build();
 
