@@ -1275,7 +1275,7 @@ export default function App() {
   }, [messages]);
 
   return (
-    <div className="lg-ambient-stage h-dvh w-full flex overflow-hidden bg-white dark:bg-black text-[#111318] dark:text-[#EDEDED]">
+    <div className="lg-ambient-stage h-dvh w-full flex overflow-hidden bg-white dark:bg-[#090A0D] text-[#111318] dark:text-[#EDEDED]">
       <LiquidGlassDefs presetId={glassPresetId} />
       <Sidebar
         openMobile={mobileSidebarOpen}
@@ -1312,11 +1312,11 @@ export default function App() {
 
       {/* Main workspace stage */}
       <div className="flex-1 flex flex-col min-w-0 h-full relative z-10">
-        {/* Floating Liquid Glass top navigation bar */}
-        <header className="pointer-events-none absolute top-0 inset-x-0 px-2.5 sm:px-4 pt-safe z-20">
-          <div className="h-[60px] flex items-center justify-between gap-2">
-            {/* Left floating glass menu + brand capsule */}
-            <div className="pointer-events-auto lg-pill lg-specular rounded-full h-11 px-1 min-[400px]:pr-3.5 inline-flex items-center gap-1 min-w-0">
+        {/* Claude-inspired floating mobile top bar */}
+        <header className="pointer-events-none absolute top-0 inset-x-0 px-3 sm:px-4 pt-safe z-20 bg-gradient-to-b from-white/92 via-white/55 to-transparent dark:from-[#090A0D]/92 dark:via-[#090A0D]/55 dark:to-transparent">
+          <div className="h-[56px] grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            {/* Left: circular hamburger menu tap target */}
+            <div className="flex items-center justify-start">
               <button
                 type="button"
                 onClick={() => {
@@ -1327,22 +1327,18 @@ export default function App() {
                   }
                 }}
                 aria-label="Toggle navigation menu"
-                className="h-9 w-9 rounded-full flex items-center justify-center text-[#3A3E46] dark:text-[#D5D9E2] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-all duration-150 active:scale-90 cursor-pointer shrink-0"
+                className="pointer-events-auto claude-top-pill h-10 w-10 rounded-full flex items-center justify-center text-[#1F2329] dark:text-[#E5E7EB] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all duration-150 active:scale-92 cursor-pointer shrink-0"
               >
-                <Menu className="w-[18px] h-[18px]" />
+                <Menu className="w-[18px] h-[18px]" strokeWidth={2} />
               </button>
-
-              <span className="hidden min-[400px]:inline font-display text-[14.5px] sm:text-[15px] font-semibold tracking-tight text-[#111318] dark:text-[#F1F3F7] whitespace-nowrap shrink-0">
-                Antigravity
-              </span>
             </div>
 
-            {/* Center Liquid Glass Chat / Preview segmented switcher */}
+            {/* Center: pill-shaped segmented control ("Chat" / "Preview") */}
             <div
               ref={headerTabsRef}
               role="tablist"
               aria-label="Workspace view"
-              className="pointer-events-auto lg-pill lg-specular inline-flex items-center p-1 rounded-full shrink-0"
+              className="pointer-events-auto claude-top-pill inline-flex items-center p-1 h-10 rounded-full shrink-0"
             >
               {(["chat", "preview"] as const).map((tabKey) => {
                 const selected = activeTab === tabKey;
@@ -1353,17 +1349,17 @@ export default function App() {
                     role="tab"
                     aria-selected={selected}
                     onClick={() => handleSelectTab(tabKey)}
-                    className={`relative h-8 px-4 rounded-full text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`relative h-8 px-4 rounded-full text-[13px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
                       selected
                         ? "text-[#111318] dark:text-[#F8FAFC]"
-                        : "text-[#5A606B] dark:text-[#9AA0AC] hover:text-[#111318] dark:hover:text-[#F1F3F6]"
+                        : "text-[#646A75] dark:text-[#9096A3] hover:text-[#111318] dark:hover:text-[#E5E7EB]"
                     }`}
                   >
                     {selected && (
                       <motion.span
                         layoutId="workspace-tab-pill"
-                        transition={{ type: "spring", stiffness: 440, damping: 32 }}
-                        className="absolute inset-0 rounded-full lg-thumb"
+                        transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                        className="absolute inset-0 rounded-full claude-tab-active"
                       />
                     )}
                     <span className="relative z-10 capitalize">{tabKey}</span>
@@ -1372,41 +1368,49 @@ export default function App() {
               })}
             </div>
 
-            {/* Right floating glass Termux + New Chat capsule */}
-            <div className="pointer-events-auto lg-pill lg-specular rounded-full h-11 px-1 inline-flex items-center gap-0.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setBridgeSheetOpen(true)}
-                aria-label={bridgeConnected ? "Termux connected" : "Configure Termux"}
-                title={bridgeConnected ? "Termux connected" : "Termux offline"}
-                className="h-9 min-w-[36px] md:px-2.5 rounded-full flex items-center justify-center gap-1.5 text-xs font-medium text-[#3A3E46] dark:text-[#D5D9E2] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-all duration-150 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full transition-colors duration-200 ${
-                    bridgeConnected
-                      ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]"
-                      : "bg-rose-500/85"
-                  }`}
-                />
-                <span className="hidden md:inline font-mono text-[11.5px]">
-                  {bridgeConnected ? "termux" : "offline"}
-                </span>
-              </button>
+            {/* Right: shared pill with status dot + icon-only compose button */}
+            <div className="flex items-center justify-end">
+              <div className="pointer-events-auto claude-top-pill rounded-full h-10 px-1.5 inline-flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBridgeSheetOpen(true)}
+                  aria-label={
+                    !bridgeConnected
+                      ? "Termux offline — open bridge settings"
+                      : isGenerating
+                        ? "Agent working — open bridge settings"
+                        : "Ready — open bridge settings"
+                  }
+                  title={
+                    !bridgeConnected
+                      ? "Offline"
+                      : isGenerating
+                        ? "Working…"
+                        : "Idle / Ready"
+                  }
+                  className="h-8 w-7 rounded-full flex items-center justify-center hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition-all duration-150 active:scale-90 cursor-pointer shrink-0"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full transition-colors duration-200 ${
+                      !bridgeConnected
+                        ? "bg-rose-500/85"
+                        : isGenerating
+                          ? "bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.65)]"
+                          : "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.72)]"
+                    }`}
+                  />
+                </button>
 
-              <span
-                aria-hidden="true"
-                className="w-px h-4 bg-black/[0.08] dark:bg-white/[0.12] shrink-0"
-              />
-
-              <button
-                type="button"
-                onClick={handleNewChat}
-                aria-label="New chat"
-                className="h-9 min-w-[36px] md:px-3 rounded-full flex items-center justify-center gap-1.5 text-[13px] font-medium text-[#3A3E46] dark:text-[#D5D9E2] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-all duration-150 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <SquarePen className="w-4 h-4" />
-                <span className="hidden md:inline">New</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleNewChat}
+                  aria-label="New chat"
+                  title="New chat"
+                  className="h-8 w-8 rounded-full flex items-center justify-center text-[#1F2329] dark:text-[#E5E7EB] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all duration-150 active:scale-90 cursor-pointer shrink-0"
+                >
+                  <SquarePen className="w-[16px] h-[16px]" strokeWidth={1.9} />
+                </button>
+              </div>
             </div>
           </div>
         </header>
@@ -1429,7 +1433,7 @@ export default function App() {
                 <WelcomeScreen />
               </div>
             ) : (
-              <div className="w-full max-w-3xl mx-auto px-3.5 sm:px-6 pt-chat-header-safe pb-44 sm:pb-48 space-y-1">
+              <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-chat-header-safe pb-44 sm:pb-48 space-y-4">
                 {messages.map((msg) => (
                   <MessageItem
                     key={msg.id}
@@ -1453,7 +1457,7 @@ export default function App() {
 
                 <LiveToolStatusBar
                   steps={
-                    lastMessage?.role === "model"
+                    lastMessage?.role === "model" && lastMessage.text.length > 0
                       ? lastMessage.thinkingSteps
                       : undefined
                   }

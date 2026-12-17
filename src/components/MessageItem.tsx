@@ -1,15 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
   ChevronDown,
+  Clipboard,
   Copy,
   FileText,
   Globe,
+  Link2,
   Pencil,
-  RefreshCw,
-  SlidersHorizontal,
   Square,
+  Terminal,
   Volume2,
 } from "lucide-react";
 import type {
@@ -23,6 +23,12 @@ import { GeneratedImageBox } from "./GeneratedImageBox";
 import { extractMessageImages } from "../lib/messageImages";
 import { buildTermuxMediaUrl, stripMarkdownForSpeech } from "../lib/termuxBridge";
 import type { ThinkingOrbPresetId } from "../lib/storage";
+import {
+  attachmentToPastedBlock,
+  isPastedAttachment,
+  splitInlinePastedBlocks,
+  type PastedBlock,
+} from "../lib/pastedContent";
 
 const LONG_PROMPT_CHAR_THRESHOLD = 240;
 const LONG_PROMPT_LINE_THRESHOLD = 5;
@@ -72,6 +78,98 @@ function hasImageGeneratorStep(message: ChatMessage): boolean {
   });
 }
 
+function PastedContentCard({
+  block,
+  onCopyText,
+}: {
+  block: PastedBlock;
+  onCopyText: (text: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const isLong =
+    block.content.length > 96 || block.content.split(/\r?\n/).length > 2;
+
+  const Icon =
+    block.kind === "url"
+      ? Link2
+      : block.kind === "command"
+        ? Terminal
+        : Clipboard;
+
+  return (
+    <div className="claude-pasted-card min-w-0 w-fit max-w-[84%] sm:max-w-[76%] rounded-[20px] overflow-hidden">
+      <div className="px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Icon className="w-3.5 h-3.5 shrink-0 text-[#6B7280] dark:text-[#8E95A2]" />
+          <span className="text-[11.5px] font-medium text-[#525866] dark:text-[#9CA3AF] truncate">
+            {block.title}
+          </span>
+          <span className="px-1.5 py-0.5 rounded-full bg-black/[0.05] dark:bg-white/[0.07] text-[10px] font-mono text-[#6B7280] dark:text-[#8E95A2] shrink-0">
+            {block.metaLabel}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCopyText(block.content);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1600);
+            }}
+            aria-label={`Copy ${block.title.toLowerCase()}`}
+            title={copied ? "Copied" : "Copy"}
+            className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#F1F3F7] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+          >
+            {copied ? (
+              <Check className="w-3 h-3 text-emerald-500" />
+            ) : (
+              <Copy className="w-3 h-3" />
+            )}
+          </button>
+
+          {isLong && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpanded((v) => !v);
+              }}
+              aria-expanded={expanded}
+              aria-label={expanded ? "Collapse pasted block" : "Expand pasted block"}
+              className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#F1F3F7] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+            >
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                  expanded ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div
+        onClick={() => {
+          if (isLong) setExpanded((v) => !v);
+        }}
+        className={`px-3.5 pb-2.5 pt-0.5 ${isLong ? "cursor-pointer" : ""}`}
+      >
+        <div
+          className={`font-mono text-[12px] leading-[1.55] text-[#272B33] dark:text-[#D5DBE5] whitespace-pre-wrap break-all ${
+            expanded ? "max-h-56 overflow-y-auto chat-scroll" : "line-clamp-2"
+          }`}
+        >
+          {block.content}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface MessageItemProps {
   message: ChatMessage;
   previousUserPrompt?: string;
@@ -82,36 +180,28 @@ interface MessageItemProps {
   orbPresetId: ThinkingOrbPresetId;
   onCopyText: (text: string) => void;
   onRegenerate: (messageId: string) => void;
-  onModify: (messageId: string, modifier: ResponseModifier) => void;
+  onModify?: (messageId: string, modifier: ResponseModifier) => void;
   onEditUserMessage: (messageId: string, newText: string) => void;
   onRestorePrompt?: (promptText: string) => void;
   onOpenBridge: () => void;
 }
 
-const MODIFIERS: Array<{ id: ResponseModifier; label: string }> = [
-  { id: "shorter", label: "Shorter" },
-  { id: "longer", label: "Longer" },
-  { id: "simpler", label: "Simpler" },
-  { id: "technical", label: "More technical" },
-];
-
 export const MessageItem = memo(function MessageItem({
   message,
   previousUserPrompt,
-  isLastAssistant,
   isGenerating,
   bridgeConfig,
   bridgeConnected,
   orbPresetId,
   onCopyText,
   onRegenerate,
-  onModify,
   onEditUserMessage,
   onRestorePrompt,
   onOpenBridge,
 }: MessageItemProps) {
   const [copied, setCopied] = useState(false);
-  const [showModifyMenu, setShowModifyMenu] = useState(false);
+  const [actionsTapped, setActionsTapped] = useState(false);
+  const [showUserEditAction, setShowUserEditAction] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState(message.text);
   const [promptExpanded, setPromptExpanded] = useState(false);
@@ -130,12 +220,17 @@ export const MessageItem = memo(function MessageItem({
 
   const handleCopy = useCallback(() => {
     onCopyText(message.text);
+    setActionsTapped(true);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    setTimeout(() => {
+      setCopied(false);
+      setActionsTapped(false);
+    }, 1800);
   }, [message.text, onCopyText]);
 
   const handleToggleSpeech = useCallback(() => {
     setTtsError(null);
+    setActionsTapped(true);
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setTtsError("Speech synthesis is not supported in this browser.");
       return;
@@ -144,6 +239,7 @@ export const MessageItem = memo(function MessageItem({
     if (isSpeaking) {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
+      setActionsTapped(false);
       return;
     }
 
@@ -156,9 +252,13 @@ export const MessageItem = memo(function MessageItem({
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(clean);
     utterance.rate = 1.02;
-    utterance.onend = () => setIsSpeaking(false);
+    utterance.onend = () => {
+      setIsSpeaking(false);
+      setActionsTapped(false);
+    };
     utterance.onerror = () => {
       setIsSpeaking(false);
+      setActionsTapped(false);
       setTtsError("Could not play speech on this device.");
     };
     setIsSpeaking(true);
@@ -185,14 +285,23 @@ export const MessageItem = memo(function MessageItem({
   );
 
   if (message.role === "user") {
-    const collapsible = isLongUserPrompt(message.text);
+    const allAttachments = message.attachments || [];
+    const pastedAttachments = allAttachments.filter(isPastedAttachment);
+    const regularAttachments = allAttachments.filter((a) => !isPastedAttachment(a));
+    const { mainText, inlineBlocks } = splitInlinePastedBlocks(message.text);
+    const pastedBlocks: PastedBlock[] = [
+      ...pastedAttachments.map(attachmentToPastedBlock),
+      ...inlineBlocks,
+    ];
+    const displayText = mainText;
+    const collapsible = isLongUserPrompt(displayText);
     const collapsed = collapsible && !promptExpanded;
 
     return (
-      <div className="w-full min-w-0 flex flex-col items-end gap-1.5 py-1.5">
-        {message.attachments && message.attachments.length > 0 && (
+      <div className="w-full min-w-0 flex flex-col items-end gap-2 py-1.5">
+        {regularAttachments.length > 0 && (
           <div className="flex flex-wrap justify-end gap-2 max-w-[88%]">
-            {message.attachments.map((att) => {
+            {regularAttachments.map((att) => {
               const resolvedPreview =
                 att.kind === "image" && att.previewUrl
                   ? att.previewUrl.startsWith("/media")
@@ -207,12 +316,12 @@ export const MessageItem = memo(function MessageItem({
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
-                  className="w-36 h-36 object-cover rounded-2xl border border-black/[0.08] dark:border-white/[0.1]"
+                  className="w-36 h-36 object-cover rounded-[20px] border border-black/[0.08] dark:border-white/[0.1]"
                 />
               ) : (
                 <div
                   key={att.id}
-                  className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#F3F5F8] dark:bg-[#141414] border border-black/[0.06] dark:border-white/[0.09] text-xs text-[#3C4043] dark:text-[#C4C7C5]"
+                  className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#F0F1F4] dark:bg-[#1A1C23] border border-black/[0.06] dark:border-white/[0.09] text-xs text-[#3C4043] dark:text-[#C4C7C5]"
                 >
                   <FileText className="w-4 h-4 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]" />
                   <span className="truncate max-w-[180px] font-mono">{att.name}</span>
@@ -222,8 +331,21 @@ export const MessageItem = memo(function MessageItem({
           </div>
         )}
 
+        {/* Separate rounded cards for pasted URLs / commands / long blocks */}
+        {!editing && pastedBlocks.length > 0 && (
+          <div className="w-full flex flex-col items-end gap-1.5">
+            {pastedBlocks.map((block) => (
+              <PastedContentCard
+                key={block.id}
+                block={block}
+                onCopyText={onCopyText}
+              />
+            ))}
+          </div>
+        )}
+
         {editing ? (
-          <div className="w-full max-w-[92%] sm:max-w-[82%] rounded-2xl bg-[#F3F5F8] dark:bg-[#141414] border border-[#1A73E8]/40 dark:border-[#4C8DF6]/40 p-3">
+          <div className="w-full max-w-[92%] sm:max-w-[82%] rounded-[22px] bg-[#F0F1F4] dark:bg-[#1B1D24] border border-[#1A73E8]/40 dark:border-[#4C8DF6]/40 p-3">
             <textarea
               value={editDraft}
               onChange={(e) => setEditDraft(e.target.value)}
@@ -238,39 +360,51 @@ export const MessageItem = memo(function MessageItem({
                   setEditDraft(message.text);
                   setEditing(false);
                 }}
-                className="min-h-[40px] px-4 rounded-xl text-sm font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
+                className="min-h-[38px] px-4 rounded-full text-sm font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSaveEdit}
-                className="min-h-[40px] px-4 rounded-xl text-sm font-medium bg-[#1A73E8] dark:bg-[#8AB4F8] text-white dark:text-black hover:opacity-90 cursor-pointer"
+                className="min-h-[38px] px-4 rounded-full text-sm font-medium bg-[#1A73E8] dark:bg-[#8AB4F8] text-white dark:text-black hover:opacity-90 cursor-pointer"
               >
                 Update
               </button>
             </div>
           </div>
-        ) : (
-          <div className="group w-full min-w-0 flex items-start justify-end gap-1.5">
+        ) : displayText ? (
+          <div className="group w-full min-w-0 flex items-center justify-end gap-1.5">
             {!isGenerating && (
               <button
                 type="button"
                 onClick={() => {
                   setEditDraft(message.text);
+                  setShowUserEditAction(false);
                   setEditing(true);
                 }}
                 aria-label="Edit prompt"
-                className="shrink-0 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full text-[#5F6368] dark:text-[#9AA0A6] opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-opacity cursor-pointer"
+                className={`shrink-0 h-8 w-8 flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#F1F3F7] hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition-opacity duration-150 cursor-pointer ${
+                  showUserEditAction
+                    ? "opacity-90 pointer-events-auto"
+                    : "opacity-0 pointer-events-none sm:pointer-events-auto sm:group-hover:opacity-100 focus:opacity-100"
+                }`}
               >
-                <Pencil className="w-4 h-4" />
+                <Pencil className="w-3.5 h-3.5" />
               </button>
             )}
 
-            <div className="lg-bubble min-w-0 max-w-[85%] sm:max-w-[78%] rounded-3xl rounded-br-lg text-[#111318] dark:text-[#F1F3F7] text-[15px] leading-relaxed overflow-hidden">
+            <div
+              onClick={() => {
+                if (!isGenerating) {
+                  setShowUserEditAction((v) => !v);
+                }
+              }}
+              className="lg-bubble min-w-0 max-w-[84%] sm:max-w-[76%] rounded-[22px] text-[#111318] dark:text-[#F1F3F7] text-[15px] leading-[1.55] overflow-hidden"
+            >
               <div
-                className={`relative px-4 pt-3 ${
-                  collapsible ? "pb-1.5" : "pb-3"
+                className={`relative px-4 pt-2.5 ${
+                  collapsible ? "pb-1.5" : "pb-2.5"
                 }`}
               >
                 <div
@@ -278,13 +412,13 @@ export const MessageItem = memo(function MessageItem({
                     collapsed ? "max-h-[6.3rem] overflow-hidden" : ""
                   }`}
                 >
-                  {message.text}
+                  {displayText}
                 </div>
 
                 {collapsed && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#E8EFFA] via-[#E8EFFA]/85 to-transparent dark:from-[#1B1E28] dark:via-[#1B1E28]/85"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#F0F1F4] via-[#F0F1F4]/85 to-transparent dark:from-[#25272F] dark:via-[#25272F]/85"
                   />
                 )}
               </div>
@@ -293,7 +427,10 @@ export const MessageItem = memo(function MessageItem({
                 <div className="px-3 pb-2 pt-0.5 flex items-center justify-end">
                   <button
                     type="button"
-                    onClick={() => setPromptExpanded((v) => !v)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPromptExpanded((v) => !v);
+                    }}
                     aria-expanded={promptExpanded}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[#4A5568] dark:text-[#A8B2C2] hover:text-[#111318] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                   >
@@ -308,7 +445,7 @@ export const MessageItem = memo(function MessageItem({
               )}
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -420,22 +557,28 @@ export const MessageItem = memo(function MessageItem({
         )}
 
         {!message.isStreaming && message.text && !message.error && (
-          <div className="mt-1.5 -ml-1.5 flex items-center gap-0.5 relative">
+          <div
+            className={`mt-2 -ml-1.5 flex items-center gap-1 transition-opacity duration-150 ${
+              isSpeaking || copied || actionsTapped
+                ? "opacity-100"
+                : "opacity-35 hover:opacity-100 focus-within:opacity-100"
+            }`}
+          >
             <button
               type="button"
               onClick={handleToggleSpeech}
-              title={isSpeaking ? "Stop reading" : "Listen"}
-              aria-label={isSpeaking ? "Stop reading" : "Listen"}
-              className={`h-8 w-8 inline-flex items-center justify-center rounded-full transition-colors duration-150 active:scale-90 cursor-pointer ${
+              title={isSpeaking ? "Stop reading" : "Read aloud"}
+              aria-label={isSpeaking ? "Stop reading" : "Read aloud"}
+              className={`h-7 w-7 inline-flex items-center justify-center rounded-full transition-all duration-150 active:scale-90 active:opacity-100 cursor-pointer ${
                 isSpeaking
                   ? "text-[#1A73E8] dark:text-[#7CACF8] bg-[#1A73E8]/10 dark:bg-[#4C8DF6]/15"
-                  : "text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+                  : "text-[#4B5563] dark:text-[#B4BAC4] hover:text-[#111318] dark:hover:text-[#F8FAFC] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
               }`}
             >
               {isSpeaking ? (
                 <Square className="w-3.5 h-3.5 fill-current" />
               ) : (
-                <Volume2 className="w-3.5 h-3.5" />
+                <Volume2 className="w-[15px] h-[15px]" strokeWidth={1.85} />
               )}
             </button>
 
@@ -444,72 +587,18 @@ export const MessageItem = memo(function MessageItem({
               onClick={handleCopy}
               title={copied ? "Copied" : "Copy"}
               aria-label="Copy response"
-              className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors duration-150 active:scale-90 cursor-pointer"
+              className={`h-7 w-7 inline-flex items-center justify-center rounded-full transition-all duration-150 active:scale-90 active:opacity-100 cursor-pointer ${
+                copied
+                  ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
+                  : "text-[#4B5563] dark:text-[#B4BAC4] hover:text-[#111318] dark:hover:text-[#F8FAFC] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+              }`}
             >
               {copied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Check className="w-[15px] h-[15px]" strokeWidth={2.2} />
               ) : (
-                <Copy className="w-3.5 h-3.5" />
+                <Copy className="w-[14px] h-[14px]" strokeWidth={1.85} />
               )}
             </button>
-
-            {isLastAssistant && !isGenerating && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleRegenerateSelf}
-                  title="Regenerate"
-                  aria-label="Regenerate response"
-                  className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors duration-150 active:scale-90 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
-
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setShowModifyMenu((v) => !v)}
-                    title="Modify response"
-                    aria-label="Modify response"
-                    className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors duration-150 active:scale-90 cursor-pointer"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                  </button>
-
-                  <AnimatePresence>
-                    {showModifyMenu && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-20"
-                          onClick={() => setShowModifyMenu(false)}
-                        />
-                        <motion.div
-                          initial={{ opacity: 0, y: 6, scale: 0.96 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: 4, scale: 0.96 }}
-                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                          className="absolute left-0 bottom-10 z-30 w-40 py-1 rounded-2xl lg-popover lg-specular origin-bottom-left"
-                        >
-                          {MODIFIERS.map((mod) => (
-                            <button
-                              key={mod.id}
-                              type="button"
-                              onClick={() => {
-                                setShowModifyMenu(false);
-                                onModify(message.id, mod.id);
-                              }}
-                              className="w-full min-h-[38px] px-3.5 text-left text-xs text-[#111318] dark:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                            >
-                              {mod.label}
-                            </button>
-                          ))}
-                        </motion.div>
-                      </>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </>
-            )}
           </div>
         )}
 

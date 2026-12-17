@@ -34,18 +34,26 @@ function asNumber(value: unknown): number | undefined {
   return undefined;
 }
 
-function truncateText(text: string, max = 48): string {
+function truncateText(text: string, max = 140): string {
   const singleLine = text.replace(/\s+/g, " ").trim();
   if (singleLine.length <= max) return singleLine;
   return `${singleLine.slice(0, max - 1)}…`;
 }
 
+export function compactDisplayPath(rawPath: string): string {
+  const clean = rawPath
+    .replace(/\\/g, "/")
+    .replace(/^\/data\/data\/com\.termux\/files\/home(?=\/|$)/, "~")
+    .trim();
+  return clean;
+}
+
 function compactPath(rawPath: string): string {
-  const clean = rawPath.replace(/\\/g, "/").trim();
-  if (clean.length <= 36) return clean;
+  const clean = compactDisplayPath(rawPath);
+  if (clean.length <= 72) return clean;
   const parts = clean.split("/").filter(Boolean);
-  if (parts.length <= 2) return truncateText(clean, 36);
-  return `…/${parts.slice(-2).join("/")}`;
+  if (parts.length <= 3) return truncateText(clean, 72);
+  return `…/${parts.slice(-3).join("/")}`;
 }
 
 function compactHost(rawUrl: string): string {
@@ -326,7 +334,7 @@ export function formatThinkingStepLabel(
 
   if (toolKey.includes("read") || toolKey === "cat" || toolKey === "open_file") {
     const pathText = target ? compactPath(target) : "file";
-    if (isRunning) return `Reading ${pathText}...`;
+    if (isRunning) return `Read ${pathText}`;
     return resultFragment ? `Read ${pathText} (${resultFragment})` : `Read ${pathText}`;
   }
 
@@ -336,8 +344,8 @@ export function formatThinkingStepLabel(
     toolKey.includes("patch")
   ) {
     const pathText = target ? compactPath(target) : "file";
-    if (isRunning) return `Updating ${pathText}...`;
-    return resultFragment ? `Updated ${pathText} (${resultFragment})` : `Updated ${pathText}`;
+    if (isRunning) return `Update ${pathText}`;
+    return resultFragment ? `Update ${pathText} (${resultFragment})` : `Update ${pathText}`;
   }
 
   if (
@@ -345,11 +353,11 @@ export function formatThinkingStepLabel(
     toolKey.includes("search") ||
     toolKey.includes("find")
   ) {
-    const queryText = target ? `"${truncateText(target, 34)}"` : "workspace";
-    if (isRunning) return `Searching ${queryText}...`;
+    const queryText = target ? truncateText(target, 96) : "workspace";
+    if (isRunning) return `Search ${queryText}`;
     return resultFragment
-      ? `Searched ${queryText}: ${resultFragment}`
-      : `Searched ${queryText}`;
+      ? `Search ${queryText} (${resultFragment})`
+      : `Search ${queryText}`;
   }
 
   if (
@@ -360,21 +368,21 @@ export function formatThinkingStepLabel(
     toolKey.includes("terminal") ||
     toolKey.includes("cmd")
   ) {
-    const cmdText = target ? truncateText(target, 38) : "command";
-    if (isRunning) return `Running ${cmdText}...`;
+    const cmdText = target ? truncateText(target, 120) : "command";
+    if (isRunning) return `Run ${cmdText}`;
     return resultFragment ? `Ran ${cmdText} (${resultFragment})` : `Ran ${cmdText}`;
   }
 
   if (toolKey.includes("fetch") || toolKey.includes("http") || toolKey.includes("curl")) {
     const hostText = target ? compactHost(target) : "endpoint";
-    if (isRunning) return `Fetching ${hostText}...`;
-    return resultFragment ? `Fetched ${hostText} (${resultFragment})` : `Fetched ${hostText}`;
+    if (isRunning) return `Fetch ${hostText}`;
+    return resultFragment ? `Fetch ${hostText} (${resultFragment})` : `Fetch ${hostText}`;
   }
 
   if (toolKey.includes("list") || toolKey === "ls" || toolKey === "glob") {
     const dirText = target ? compactPath(target) : "files";
-    if (isRunning) return `Listing ${dirText}...`;
-    return resultFragment ? `Listed ${dirText}: ${resultFragment}` : `Listed ${dirText}`;
+    if (isRunning) return `List ${dirText}`;
+    return resultFragment ? `List ${dirText} (${resultFragment})` : `List ${dirText}`;
   }
 
   // Generic dynamic template for any backend pipeline/tool name

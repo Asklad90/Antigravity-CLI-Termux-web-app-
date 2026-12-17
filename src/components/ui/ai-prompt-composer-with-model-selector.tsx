@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clipboard,
   Clock,
   CornerDownLeft,
   FileCode2,
@@ -15,11 +16,13 @@ import {
   FolderGit2,
   FolderOpen,
   ImagePlus,
+  Link2,
   Mic,
   Orbit,
   Paperclip,
   Plus,
   Search,
+  Sparkles,
   Square,
   Star,
   Terminal,
@@ -28,6 +31,12 @@ import {
 import type { Attachment, TermuxBridgeConfig, TermuxFileEntry } from '../../types';
 import { SLASH_COMMANDS } from '../../lib/profiles';
 import { convertFileToAttachment } from '../../lib/fileAttachments';
+import {
+  attachmentToPastedBlock,
+  createPastedAttachment,
+  isPastedAttachment,
+  shouldInterceptAsPastedBlock,
+} from '../../lib/pastedContent';
 import { loadComposerDraft, saveComposerDraft } from '../../lib/storage';
 import { listTermuxFiles, readTermuxFile } from '../../lib/termuxBridge';
 import { useLiquidGlassSpecular } from './useLiquidGlassSpecular';
@@ -456,8 +465,6 @@ export default function AIComposer({
 
   // Walkthrough tour state
   const [isPlayingTour, setIsPlayingTour] = useState<boolean>(false);
-  const [tourExpandAddFiles, setTourExpandAddFiles] = useState<boolean>(false);
-  const [tourExpandRecord, setTourExpandRecord] = useState<boolean>(false);
   const [tourHoverAutoPill, setTourHoverAutoPill] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -827,19 +834,28 @@ export default function AIComposer({
 
   const handleTextareaPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = e.clipboardData?.items;
-    if (!items || items.length === 0) return;
     const pastedFiles: File[] = [];
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (item.kind === 'file') {
-        const file = item.getAsFile();
-        if (file) pastedFiles.push(file);
+    if (items && items.length > 0) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.kind === 'file') {
+          const file = item.getAsFile();
+          if (file) pastedFiles.push(file);
+        }
       }
     }
     if (pastedFiles.length > 0) {
       e.preventDefault();
       const incoming = pastedFiles.slice(0, 6);
       void ingestLocalFiles(incoming);
+      return;
+    }
+
+    const pastedText = e.clipboardData?.getData('text/plain') || '';
+    if (shouldInterceptAsPastedBlock(pastedText)) {
+      e.preventDefault();
+      const pastedAtt = createPastedAttachment(pastedText);
+      setLocalAttachments((prev) => [...prev, pastedAtt]);
     }
   };
 
@@ -1070,8 +1086,6 @@ export default function AIComposer({
     tourTimersRef.current.forEach((id) => window.clearTimeout(id));
     tourTimersRef.current = [];
     setIsPlayingTour(false);
-    setTourExpandAddFiles(false);
-    setTourExpandRecord(false);
     setTourHoverAutoPill(false);
   }, []);
 
@@ -1098,8 +1112,6 @@ export default function AIComposer({
       tourTimersRef.current.push(timerId);
     };
 
-    schedule(() => setTourExpandAddFiles(true), 500);
-    schedule(() => setTourExpandAddFiles(false), 1700);
     schedule(() => setModeMenuOpen(true), 2100);
     schedule(() => {
       setMode('Plan');
@@ -1123,12 +1135,8 @@ export default function AIComposer({
     schedule(() => {
       setTourHoverAutoPill(false);
       setAutoMode(false);
-      setTourExpandRecord(true);
-    }, 8000);
-    schedule(() => {
-      setTourExpandRecord(false);
       setIsPlayingTour(false);
-    }, 9300);
+    }, 8000);
   };
 
   const formattedRecordingTime = useMemo(() => {
@@ -1150,8 +1158,8 @@ export default function AIComposer({
       aria-label="AI prompt composer"
       className={`aic-root w-full text-[var(--aic-text-primary)] ${
         embedded
-          ? 'shrink-0 px-3 sm:px-6 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-white/75 via-white/30 to-transparent dark:from-black/75 dark:via-black/28 dark:to-transparent'
-          : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-black'
+          ? 'shrink-0 px-3 sm:px-6 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-white/92 via-white/55 to-transparent dark:from-[#090A0D]/94 dark:via-[#090A0D]/55 dark:to-transparent'
+          : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-[#090A0D]'
       }`}
     >
       <div className="w-full max-w-3xl mx-auto relative pointer-events-auto">
@@ -1294,12 +1302,12 @@ export default function AIComposer({
           )}
         </AnimatePresence>
 
-        {/* Composer Card */}
+        {/* Composer Full-Width Rounded Pill Card */}
         <div
           ref={composerCardRef}
-          className="rounded-[26px] lg-composer lg-specular transition-colors"
+          className="rounded-[28px] claude-composer transition-colors"
         >
-          {/* Active capabilities & attached files strip */}
+          {/* Active capabilities, pasted content cards & attached files strip */}
           {(totalAttachmentsCount > 0 ||
             readingFilesCount > 0 ||
             activeCapabilities.length > 0) && (
@@ -1331,40 +1339,77 @@ export default function AIComposer({
                 );
               })}
 
-              {localAttachments.map((att) => (
-                <div
-                  key={att.id}
-                  className="inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-xl bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-primary)] max-w-[200px]"
-                >
-                  {att.kind === 'image' && att.previewUrl ? (
-                    <img
-                      src={att.previewUrl}
-                      alt={att.name}
-                      className="w-5 h-5 rounded-md object-cover shrink-0 border border-black/10 dark:border-white/10"
-                    />
-                  ) : (
-                    <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--aic-accent)]" />
-                  )}
-                  <span className="truncate font-mono">{att.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveLocalAttachment(att.id)}
-                    aria-label={`Remove ${att.name}`}
-                    className="p-0.5 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] cursor-pointer"
+              {localAttachments.map((att) => {
+                if (isPastedAttachment(att)) {
+                  const block = attachmentToPastedBlock(att);
+                  const PastedIcon =
+                    block.kind === 'url'
+                      ? Link2
+                      : block.kind === 'command'
+                        ? Terminal
+                        : Clipboard;
+                  return (
+                    <div
+                      key={att.id}
+                      className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 rounded-2xl bg-black/[0.05] dark:bg-white/[0.06] border border-black/[0.07] dark:border-white/[0.09] text-xs text-[var(--aic-text-primary)] max-w-[260px]"
+                      title={block.content}
+                    >
+                      <PastedIcon className="w-3.5 h-3.5 shrink-0 text-[var(--aic-text-secondary)]" />
+                      <div className="min-w-0 flex flex-col">
+                        <span className="text-[10.5px] font-medium text-[var(--aic-text-secondary)] leading-tight">
+                          {block.title} · {block.metaLabel}
+                        </span>
+                        <span className="truncate font-mono text-[11px] text-[var(--aic-text-primary)] leading-tight">
+                          {block.preview}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveLocalAttachment(att.id)}
+                        aria-label={`Remove ${block.title}`}
+                        className="p-1 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={att.id}
+                    className="inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-full bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-primary)] max-w-[200px]"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+                    {att.kind === 'image' && att.previewUrl ? (
+                      <img
+                        src={att.previewUrl}
+                        alt={att.name}
+                        className="w-5 h-5 rounded-full object-cover shrink-0 border border-black/10 dark:border-white/10"
+                      />
+                    ) : (
+                      <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--aic-accent)]" />
+                    )}
+                    <span className="truncate font-mono">{att.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveLocalAttachment(att.id)}
+                      aria-label={`Remove ${att.name}`}
+                      className="p-0.5 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
               {readingFilesCount > 0 && (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-muted)]">
-                  <span>Loading file...</span>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-muted)]">
+                  <span>Loading file…</span>
                 </div>
               )}
               {termuxAttachments.map((att) => (
                 <div
                   key={att.id}
-                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-primary)] max-w-[200px]"
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-[var(--aic-pill-bg)] border border-[var(--aic-pill-border)] text-xs text-[var(--aic-text-primary)] max-w-[200px]"
                 >
                   <FolderOpen className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
                   <span className="truncate font-mono">{att.name}</span>
@@ -1386,7 +1431,7 @@ export default function AIComposer({
           )}
 
           {/* Textarea */}
-          <div className="px-4 pt-3.5 pb-1.5">
+          <div className="px-4 pt-3 pb-1">
             <textarea
               ref={promptInputRef}
               value={promptText}
@@ -1396,20 +1441,18 @@ export default function AIComposer({
               rows={1}
               placeholder={
                 isRecording
-                  ? 'Listening... tap mic to stop'
-                  : isGenerating
-                    ? 'Type a follow-up to queue next...'
-                    : 'Ask Antigravity CLI, type @ for context or / for shortcuts...'
+                  ? 'Listening… tap mic to stop'
+                  : 'Type a follow-up to queue next…'
               }
-              className="w-full bg-transparent text-[15px] leading-relaxed text-[var(--aic-text-primary)] placeholder:text-[var(--aic-text-muted)] focus:outline-none resize-none min-h-[28px] max-h-[168px] chat-scroll"
+              className="w-full bg-transparent text-[15px] leading-relaxed text-[var(--aic-text-primary)] placeholder:text-[var(--aic-text-muted)] focus:outline-none resize-none min-h-[26px] max-h-[168px] chat-scroll"
             />
           </div>
 
-          {/* Bottom Controls Row */}
+          {/* Bottom Controls Row: + (attach), Build dropdown, sparkle model dropdown, Stop (red) / Send */}
           <div className="px-2.5 pb-2.5 pt-1 flex items-center justify-between gap-1.5">
-            {/* Left controls: + Capabilities & files, Mode selector, Model selector */}
+            {/* Left controls: +, Mode dropdown ("Build"), Sparkle-icon model/tool dropdown */}
             <div className="flex items-center gap-1.5 min-w-0">
-              {/* + Antigravity Capabilities & Attachments Sheet Trigger */}
+              {/* + Attach / Capabilities trigger */}
               <div className="relative shrink-0">
                 <button
                   type="button"
@@ -1420,28 +1463,20 @@ export default function AIComposer({
                     setContextMenuOpen(false);
                     setAttachMenuOpen((v) => !v);
                   }}
-                  aria-label="Tools and attachments"
+                  aria-label="Attach files and tools"
                   aria-expanded={attachMenuOpen}
-                  className={`group h-10 px-2.5 rounded-full lg-chip bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] transition-all cursor-pointer whitespace-nowrap`}
+                  className="h-9 w-9 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center justify-center text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] transition-all active:scale-92 cursor-pointer shrink-0"
                 >
                   <Plus
-                    className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                    className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                       attachMenuOpen ? 'rotate-45' : ''
                     }`}
+                    strokeWidth={2}
                   />
-                  <span
-                    className={`overflow-hidden transition-all duration-200 ${
-                      tourExpandAddFiles
-                        ? 'max-w-[72px] opacity-100'
-                        : 'max-w-0 opacity-0 sm:group-hover:max-w-[72px] sm:group-hover:opacity-100'
-                    }`}
-                  >
-                    Tools
-                  </span>
                 </button>
               </div>
 
-              {/* Mode Selector (Plan / Ask / Build) */}
+              {/* Mode Selector ("Build" dropdown) */}
               <div className="relative shrink-0">
                 <button
                   type="button"
@@ -1454,7 +1489,7 @@ export default function AIComposer({
                   }}
                   aria-haspopup="menu"
                   aria-expanded={modeMenuOpen}
-                  className="h-10 px-3 rounded-full lg-chip bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aic-text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                  className="h-9 px-3 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--aic-text-primary)] transition-colors active:scale-95 cursor-pointer whitespace-nowrap"
                 >
                   <span>{mode}</span>
                   <ChevronDown
@@ -1467,7 +1502,7 @@ export default function AIComposer({
                 {modeMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute left-0 bottom-12 z-40 w-36 p-1.5 rounded-2xl lg-popover lg-specular space-y-0.5"
+                    className="absolute left-0 bottom-11 z-40 w-36 p-1.5 rounded-2xl lg-popover lg-specular space-y-0.5"
                   >
                     {orderedModes.map((m) => {
                       const active = m === mode;
@@ -1490,49 +1525,43 @@ export default function AIComposer({
                 )}
               </div>
 
-              {/* Model Selector (Fable 5 High v / Auto v) */}
+              {/* Sparkle-icon Model / Tool Selector Dropdown */}
               <div
                 className="relative min-w-0"
                 onMouseEnter={() => setAutoPillHovered(true)}
                 onMouseLeave={() => setAutoPillHovered(false)}
               >
-                <div className="h-10 rounded-full hover:bg-[var(--aic-ghost-hover-bg)] border border-transparent hover:border-[var(--aic-pill-border)] inline-flex items-center transition-colors max-w-full">
+                <div className="h-9 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center transition-colors max-w-full">
                   <button
                     type="button"
                     onClick={handleOpenModelMenu}
                     aria-haspopup="menu"
                     aria-expanded={modelMenuOpen}
-                    className="h-10 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aic-text-primary)] cursor-pointer whitespace-nowrap min-w-0"
+                    aria-label={
+                      autoMode
+                        ? 'Model selector: Auto'
+                        : `Model selector: ${activeModel.name} (${activeModel.effort})`
+                    }
+                    title={
+                      autoMode
+                        ? 'Auto model routing'
+                        : `${activeModel.name} · ${activeModel.effort}`
+                    }
+                    className="h-9 px-2.5 inline-flex items-center gap-1 text-xs font-medium text-[var(--aic-text-primary)] cursor-pointer whitespace-nowrap min-w-0"
                   >
-                    {autoMode ? (
-                      <>
-                        <span>Auto</span>
-                        {!showInlineAutoToggle && (
-                          <ChevronDown
-                            className={`w-3.5 h-3.5 text-[var(--aic-text-muted)] transition-transform duration-150 ${
-                              modelMenuOpen ? 'rotate-180' : ''
-                            }`}
-                          />
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <span className="inline-flex items-center justify-center shrink-0">
-                          <ProviderBadgeIcon provider={activeModel.provider} />
-                        </span>
-                        <span className="truncate max-w-[92px] sm:max-w-[140px]">
-                          {activeModel.name}
-                        </span>
-                        <span className="text-[var(--aic-text-muted)] hidden xs:inline sm:inline">
-                          {activeModel.effort}
-                        </span>
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 text-[var(--aic-text-muted)] shrink-0 transition-transform duration-150 ${
-                            modelMenuOpen ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </>
-                    )}
+                    <Sparkles
+                      className={`w-[15px] h-[15px] shrink-0 ${
+                        autoMode
+                          ? 'text-[var(--aic-accent)]'
+                          : 'text-[var(--aic-text-primary)]'
+                      }`}
+                      strokeWidth={1.9}
+                    />
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-[var(--aic-text-muted)] shrink-0 transition-transform duration-150 ${
+                        modelMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
 
                   {showInlineAutoToggle && (
@@ -1800,64 +1829,62 @@ export default function AIComposer({
               </div>
             </div>
 
-            {/* Right controls: Record + separate Stop & Send/Queue buttons */}
+            {/* Right controls: Voice dictation (idle), prominent red Stop (running), Send/Queue up-arrow */}
             <div className="flex items-center gap-1.5 shrink-0">
               {!isGenerating && (
                 <button
                   type="button"
                   onClick={handleRecordClick}
                   aria-label={isRecording ? 'Stop recording' : 'Voice dictation'}
-                  className={`group h-10 px-2.5 rounded-full lg-chip border inline-flex items-center gap-1.5 text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                  className={`h-9 rounded-full border inline-flex items-center justify-center gap-1.5 text-xs font-medium transition-all active:scale-92 cursor-pointer whitespace-nowrap ${
                     isRecording
-                      ? 'bg-rose-500/15 border-rose-500/35 text-rose-500'
-                      : 'bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)]'
+                      ? 'px-3 bg-rose-500/15 border-rose-500/40 text-rose-500'
+                      : 'w-9 bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)]'
                   }`}
                 >
                   <Mic className="w-4 h-4 shrink-0" />
-                  {isRecording ? (
+                  {isRecording && (
                     <span className="font-mono text-xs">
                       {formattedRecordingTime}
-                    </span>
-                  ) : (
-                    <span
-                      className={`overflow-hidden transition-all duration-200 ${
-                        tourExpandRecord
-                          ? 'max-w-[54px] opacity-100'
-                          : 'max-w-0 opacity-0 sm:group-hover:max-w-[54px] sm:group-hover:opacity-100'
-                      }`}
-                    >
-                      Record
                     </span>
                   )}
                 </button>
               )}
 
+              {/* Prominent circular red stop button shown while agent is running */}
               {isGenerating && (
                 <button
                   type="button"
                   onClick={onStop}
                   aria-label="Stop generation"
-                  title="Stop current run"
-                  className="h-10 w-10 rounded-full bg-rose-500/12 dark:bg-rose-500/18 border border-rose-500/35 text-rose-600 dark:text-rose-400 flex items-center justify-center hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
+                  title="Stop generation"
+                  className="h-9 w-9 rounded-full bg-rose-500 hover:bg-rose-600 text-white shadow-[0_2px_14px_rgba(244,63,94,0.45)] flex items-center justify-center active:scale-92 transition-all cursor-pointer shrink-0"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => void handleSubmitPrompt()}
-                disabled={!isSubmitReady || isSubmitting}
-                aria-label={isGenerating ? 'Queue message to send next' : 'Send prompt'}
-                title={isGenerating ? 'Queue message to send next' : 'Send prompt'}
-                className={`h-10 w-10 rounded-full flex items-center justify-center transition-all shrink-0 ${
-                  isSubmitReady && !isSubmitting
-                    ? 'bg-[var(--aic-submit-bg)] text-[var(--aic-submit-fg)] hover:opacity-90 active:scale-95 cursor-pointer'
-                    : 'bg-[var(--aic-submit-disabled-bg)] text-[var(--aic-submit-disabled-fg)] cursor-not-allowed'
-                }`}
-              >
-                <ArrowUp className="w-4 h-4" />
-              </button>
+              {/* Send/up-arrow button (hidden while running unless user typed a follow-up to queue) */}
+              {(!isGenerating || isSubmitReady) && (
+                <button
+                  type="button"
+                  onClick={() => void handleSubmitPrompt()}
+                  disabled={!isSubmitReady || isSubmitting}
+                  aria-label={
+                    isGenerating ? 'Queue message to send next' : 'Send prompt'
+                  }
+                  title={
+                    isGenerating ? 'Queue message to send next' : 'Send prompt'
+                  }
+                  className={`h-9 w-9 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                    isSubmitReady && !isSubmitting
+                      ? 'bg-[var(--aic-submit-bg)] text-[var(--aic-submit-fg)] hover:opacity-90 active:scale-92 cursor-pointer shadow-xs'
+                      : 'bg-[var(--aic-submit-disabled-bg)] text-[var(--aic-submit-disabled-fg)] cursor-not-allowed'
+                  }`}
+                >
+                  <ArrowUp className="w-4 h-4" strokeWidth={2.2} />
+                </button>
+              )}
             </div>
           </div>
         </div>
