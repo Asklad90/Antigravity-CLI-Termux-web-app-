@@ -308,9 +308,9 @@ export const ThinkingPanel = memo(function ThinkingPanel({
           if (canToggle) setExpanded((prev) => !prev);
         }}
         aria-expanded={canToggle ? expanded : undefined}
-        className={`max-w-full min-h-[30px] py-1 px-1.5 -ml-1.5 rounded-lg inline-flex items-center gap-1.5 text-[13px] leading-5 text-[#6B7280] dark:text-[#8E95A2] transition-colors duration-150 ${
+        className={`max-w-full min-h-8 py-1 px-1.5 -ml-1.5 rounded-lg inline-flex items-center gap-1.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400 transition-colors duration-150 ${
           canToggle
-            ? "hover:text-[#1F2329] dark:hover:text-[#D1D5DB] hover:bg-black/[0.035] dark:hover:bg-white/[0.045] active:scale-[0.99] cursor-pointer"
+            ? "hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-[var(--flat-surface)] active:scale-[0.99] cursor-pointer"
             : "cursor-default"
         }`}
       >
@@ -318,8 +318,8 @@ export const ThinkingPanel = memo(function ThinkingPanel({
           aria-hidden="true"
           className={`inline-flex items-center justify-center shrink-0 transition-opacity duration-200 ${
             isThinkingActive
-              ? "text-[#111318] dark:text-[#EDEDED]"
-              : "text-[#6B7280] dark:text-[#8E95A2] opacity-70"
+              ? "text-zinc-900 dark:text-zinc-100"
+              : "text-zinc-500 dark:text-zinc-400 opacity-75"
           }`}
         >
           <ThinkingOrb
@@ -341,7 +341,7 @@ export const ThinkingPanel = memo(function ThinkingPanel({
         </span>
 
         {startedAt !== undefined && (
-          <span className="tabular-nums font-mono text-[12px] text-[#7D8590] dark:text-[#7D8592] shrink-0">
+          <span className="tabular-nums font-mono text-xs text-zinc-500 dark:text-zinc-500 shrink-0">
             {durationLabel}
           </span>
         )}
@@ -351,7 +351,7 @@ export const ThinkingPanel = memo(function ThinkingPanel({
             aria-hidden="true"
             animate={{ rotate: expanded ? 0 : -90 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="text-[#8E95A2] dark:text-[#6E7684] inline-flex items-center shrink-0 ml-0.5"
+            className="text-zinc-400 dark:text-zinc-500 inline-flex items-center shrink-0 ml-0.5"
           >
             <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />
           </motion.span>
@@ -371,13 +371,13 @@ export const ThinkingPanel = memo(function ThinkingPanel({
           >
             <div className="pt-1 pb-1.5 pl-1.5">
               {steps.length > 0 && (
-                <div className="border-l border-black/[0.08] dark:border-white/[0.1] pl-3 space-y-1.5">
+                <div className="border-l border-[var(--flat-border)] pl-3 space-y-1.5">
                   {/* "+N earlier steps" collapsed summary chip */}
                   {steps.length > COLLAPSE_THRESHOLD && (
                     <button
                       type="button"
                       onClick={() => setShowAllSteps((v) => !v)}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/[0.045] dark:bg-white/[0.07] border border-black/[0.06] dark:border-white/[0.08] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-[11.5px] font-medium text-[#5F6368] dark:text-[#9CA3AF] hover:text-[#111318] dark:hover:text-[#F3F4F6] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--flat-surface)] border border-[var(--flat-border)] hover:bg-[var(--flat-surface-hover)] text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
                     >
                       <span>
                         {showAllSteps
@@ -440,7 +440,7 @@ export const ThinkingPanel = memo(function ThinkingPanel({
                             }}
                             className={`flex items-center gap-2 min-w-0 rounded-md py-0.5 ${
                               isInspectable
-                                ? "cursor-pointer hover:bg-black/[0.03] dark:hover:bg-white/[0.04] px-1 -mx-1"
+                                ? "cursor-pointer hover:bg-[var(--flat-surface)] px-1 -mx-1"
                                 : ""
                             }`}
                             title={
@@ -484,13 +484,13 @@ export const ThinkingPanel = memo(function ThinkingPanel({
 
                             {/* Colored action verb + truncated monospace command/file text */}
                             <span
-                              className={`font-mono text-[12px] font-semibold leading-[18px] shrink-0 ${styles.verb}`}
+                              className={`font-mono text-xs font-semibold leading-5 shrink-0 ${styles.verb}`}
                             >
                               {parsed.verb}
                             </span>
 
                             {parsed.detail && (
-                              <span className="min-w-0 flex-1 font-mono text-[12px] leading-[18px] text-[#4B5563] dark:text-[#9CA3AF] truncate">
+                              <span className="min-w-0 flex-1 font-mono text-xs leading-5 text-zinc-600 dark:text-zinc-400 truncate">
                                 {parsed.detail}
                               </span>
                             )}
@@ -506,14 +506,14 @@ export const ThinkingPanel = memo(function ThinkingPanel({
                                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                                 className="overflow-hidden"
                               >
-                                <div className="mt-1 ml-5.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.045] border border-black/[0.06] dark:border-white/[0.07] px-2.5 py-2 space-y-1.5 select-text">
+                                <div className="mt-1 ml-5.5 rounded-xl bg-[var(--flat-surface)] border border-[var(--flat-border)] px-2.5 py-2 space-y-1.5 select-text">
                                   {parsed.fullDetail && (
-                                    <div className="font-mono text-[11px] leading-relaxed text-[#374151] dark:text-[#CBD2DC] break-all">
+                                    <div className="font-mono text-xs leading-relaxed text-zinc-700 dark:text-zinc-300 break-all">
                                       {parsed.fullDetail}
                                     </div>
                                   )}
                                   {parsed.output && (
-                                    <pre className="font-mono text-[11px] leading-relaxed text-[#525866] dark:text-[#9CA3AF] whitespace-pre-wrap break-words max-h-40 overflow-y-auto chat-scroll border-t border-black/[0.06] dark:border-white/[0.07] pt-1.5">
+                                    <pre className="font-mono text-xs leading-relaxed text-zinc-500 dark:text-zinc-400 whitespace-pre-wrap break-words max-h-40 overflow-y-auto chat-scroll border-t border-[var(--flat-border)] pt-1.5">
                                       {parsed.output}
                                     </pre>
                                   )}
@@ -532,7 +532,7 @@ export const ThinkingPanel = memo(function ThinkingPanel({
                 <div
                   className={`${
                     steps.length > 0 ? "mt-2" : "mt-0.5"
-                  } pl-3 border-l border-black/[0.08] dark:border-white/[0.1] font-mono text-[11.5px] leading-relaxed text-[#6B7280] dark:text-[#8E95A2] whitespace-pre-wrap break-words max-h-48 overflow-y-auto chat-scroll select-text`}
+                  } pl-3 border-l border-[var(--flat-border)] font-mono text-xs leading-relaxed text-zinc-500 dark:text-zinc-400 whitespace-pre-wrap break-words max-h-48 overflow-y-auto chat-scroll select-text`}
                 >
                   {thought}
                 </div>

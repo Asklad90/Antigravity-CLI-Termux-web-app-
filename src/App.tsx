@@ -272,6 +272,22 @@ export default function App() {
     saveGlassPreset(glassPresetId);
   }, [glassPresetId]);
 
+  // Keep --app-height locked to the visible viewport height on mobile browsers & Android WebView
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncViewportHeight = () => {
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      document.documentElement.style.setProperty("--app-height", `${Math.round(vh)}px`);
+    };
+    syncViewportHeight();
+    window.addEventListener("resize", syncViewportHeight);
+    window.visualViewport?.addEventListener("resize", syncViewportHeight);
+    return () => {
+      window.removeEventListener("resize", syncViewportHeight);
+      window.visualViewport?.removeEventListener("resize", syncViewportHeight);
+    };
+  }, []);
+
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) || null,
     [sessions, activeSessionId]
@@ -1270,8 +1286,15 @@ export default function App() {
     return { lastAssistantId: lastId, prevUserPrompts: map };
   }, [messages]);
 
+  const handleSelectWelcomeSuggestion = useCallback(
+    (prompt: string) => {
+      dispatchMessage(prompt, [], lastMeta);
+    },
+    [dispatchMessage, lastMeta]
+  );
+
   return (
-    <div className="h-dvh w-full flex overflow-hidden bg-white dark:bg-[#0a0a0a] text-[#111318] dark:text-[#f4f4f5]">
+    <div className="h-[var(--app-height,100dvh)] w-full flex overflow-hidden bg-white dark:bg-[#0a0a0a] text-[#111318] dark:text-[#f4f4f5]">
       <Sidebar
         openMobile={mobileSidebarOpen}
         openDesktop={desktopSidebarOpen}
@@ -1424,8 +1447,13 @@ export default function App() {
               className="flex-1 overflow-y-auto chat-scroll flex flex-col"
             >
               {messages.length === 0 ? (
-                <div className="flex-1 flex flex-col py-6">
-                  <WelcomeScreen />
+                <div className="flex-1 flex flex-col py-4">
+                  <WelcomeScreen
+                    bridgeConnected={bridgeConnected}
+                    workspaceCwd={bridgeHealth?.cwd || bridgeConfig.cwd}
+                    onSelectSuggestion={handleSelectWelcomeSuggestion}
+                    onOpenBridge={handleOpenBridgeSheet}
+                  />
                 </div>
               ) : (
                 <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-3 pb-6 space-y-4">

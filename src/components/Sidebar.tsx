@@ -11,7 +11,9 @@ import {
   Home,
   Inbox,
   LayoutGrid,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Monitor,
   MoreHorizontal,
   Pencil,
@@ -19,18 +21,15 @@ import {
   Plus,
   Puzzle,
   Search,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import type { ChatSession, CliProfile } from "../types";
 import { AntigravityMark } from "./AntigravityMark";
 import { ThinkingOrb, type OrbLook } from "./ui/thinking-orbs";
 import { LiquidToggle, NimbusToggleIcons } from "./ui/liquid-glass-toggle";
-import { useLiquidGlassSpecular } from "./ui/useLiquidGlassSpecular";
+import { isNativeAndroidApp } from "../lib/androidBridge";
 import {
-  getGlassPreset,
   getOrbPreset,
-  LIQUID_GLASS_PRESETS,
   THINKING_ORB_PRESETS,
   type LiquidGlassPresetId,
   type ThinkingOrbPresetId,
@@ -108,12 +107,34 @@ export const Sidebar = memo(function Sidebar({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [showOrbPicker, setShowOrbPicker] = useState(false);
-  const [showGlassPicker, setShowGlassPicker] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== "undefined"
       ? window.matchMedia("(min-width: 1024px)").matches
       : false
   );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const syncFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    syncFs();
+    document.addEventListener("fullscreenchange", syncFs);
+    return () => document.removeEventListener("fullscreenchange", syncFs);
+  }, []);
+
+  const canToggleBrowserFullscreen =
+    typeof document !== "undefined" &&
+    !isNativeAndroidApp() &&
+    Boolean(document.documentElement?.requestFullscreen);
+
+  const handleToggleFullscreen = () => {
+    if (typeof document === "undefined") return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    } else {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -136,8 +157,6 @@ export const Sidebar = memo(function Sidebar({
   }, [openMobile]);
 
   const currentOrb = getOrbPreset(orbPresetId);
-  const currentGlass = getGlassPreset(glassPresetId);
-  const sidebarGlassRef = useLiquidGlassSpecular<HTMLDivElement>();
   const isSearching = query.trim().length > 0;
 
   const filteredSessions = useMemo(() => {
@@ -173,8 +192,7 @@ export const Sidebar = memo(function Sidebar({
 
   const sidebarCard = (
     <div
-      ref={sidebarGlassRef}
-      className="h-full flex flex-col rounded-[24px] overflow-hidden bg-white dark:bg-[#141416] border border-[#e4e4e7] dark:border-[#26262a]"
+      className="h-full flex flex-col overflow-hidden bg-white dark:bg-[#111113] border-r border-[#e4e4e7] dark:border-[#222226] pt-safe pb-safe"
     >
       {/* Top workspace header */}
       <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2.5 shrink-0">
@@ -209,7 +227,7 @@ export const Sidebar = memo(function Sidebar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Find a chat"
-            className="w-full h-[44px] pl-10 pr-3.5 rounded-[14px] bg-white/60 dark:bg-white/[0.05] border border-black/[0.09] dark:border-white/[0.1] text-[14.5px] text-[#111318] dark:text-[#F1F3F6] placeholder:text-[#3C4043]/75 dark:placeholder:text-[#9AA0A6] focus:outline-none focus:border-black/[0.22] dark:focus:border-white/[0.24] transition-colors"
+            className="w-full h-[42px] pl-10 pr-3.5 rounded-full bg-[#f4f4f6] dark:bg-[#18181b] border border-[#e4e4e7] dark:border-[#26262a] text-[14px] text-[#111318] dark:text-[#f4f4f5] placeholder:text-[#71717a] focus:outline-none focus:border-[#a1a1aa] dark:focus:border-[#38383f] transition-colors"
           />
         </div>
       </div>
@@ -617,55 +635,25 @@ export const Sidebar = memo(function Sidebar({
 
           {/* Liquid glass optical preset selector */}
           <div>
-            <button
-              type="button"
-              onClick={() => setShowGlassPicker((v) => !v)}
-              className="w-full min-h-[42px] px-3 rounded-full flex items-center justify-between gap-2 text-[14px] text-[#1F2328] dark:text-[#D5D9E0] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2.5">
-                <Sparkles className="w-[17px] h-[17px] shrink-0" strokeWidth={1.65} />
-                <span>Liquid glass</span>
-              </span>
-              <span className="text-xs text-[#6B7280] dark:text-[#8E95A2]">
-                {currentGlass.label}
-              </span>
-            </button>
-
-            <AnimatePresence initial={false}>
-              {showGlassPicker && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="overflow-hidden"
-                >
-                  <div className="mt-1.5 mx-1 p-1.5 rounded-2xl bg-white/60 dark:bg-white/[0.045] border border-black/[0.07] dark:border-white/[0.09] grid grid-cols-2 gap-1">
-                    {LIQUID_GLASS_PRESETS.map((preset) => {
-                      const selected = preset.id === glassPresetId;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => {
-                            onChangeGlassPreset(preset.id);
-                            setShowGlassPicker(false);
-                          }}
-                          className={`min-h-[36px] px-2.5 rounded-xl flex items-center justify-between gap-1.5 text-xs font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer ${
-                            selected
-                              ? "lg-thumb text-[#111318] dark:text-[#F5F7FA]"
-                              : "text-[#4A4E54] dark:text-[#B4BAC4] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                          }`}
-                        >
-                          <span className="truncate">{preset.label}</span>
-                          {selected && <Check className="w-3 h-3 shrink-0 opacity-85" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {canToggleBrowserFullscreen && (
+              <button
+                type="button"
+                onClick={handleToggleFullscreen}
+                className="w-full min-h-[42px] px-3 rounded-full flex items-center justify-between gap-2 text-[14px] text-[#1F2328] dark:text-[#D5D9E0] hover:bg-[#f0f0f3] dark:hover:bg-[#1c1c20] transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  {isFullscreen ? (
+                    <Minimize2 className="w-[17px] h-[17px] shrink-0" strokeWidth={1.65} />
+                  ) : (
+                    <Maximize2 className="w-[17px] h-[17px] shrink-0" strokeWidth={1.65} />
+                  )}
+                  <span>Fullscreen</span>
+                </span>
+                <span className="text-xs text-[#71717a]">
+                  {isFullscreen ? "On" : "Off"}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Thinking orb selector */}
@@ -779,36 +767,36 @@ export const Sidebar = memo(function Sidebar({
 
   return (
     <>
-      {/* Desktop floating frosted side panel (only mounted on desktop viewports) */}
+      {/* Desktop full-height flat docked side panel */}
       {isDesktop && (
         <aside
-          className={`relative z-10 h-full shrink-0 transition-[width,padding,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden ${
-            openDesktop ? "w-[300px] p-2.5 pr-1 opacity-100" : "w-0 p-0 opacity-0"
+          className={`relative z-10 h-full shrink-0 transition-[width,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden ${
+            openDesktop ? "w-[280px] opacity-100" : "w-0 opacity-0"
           }`}
         >
-          <div className="w-[286px] h-full">{sidebarCard}</div>
+          <div className="w-[280px] h-full">{sidebarCard}</div>
         </aside>
       )}
 
-      {/* Mobile floating frosted side panel drawer (GPU-only transform slide) */}
+      {/* Mobile full-height edge-to-edge drawer */}
       {!isDesktop && (
         <AnimatePresence>
           {openMobile && (
-            <div className="fixed inset-0 z-50 flex p-2.5 pt-safe pb-safe">
+            <div className="fixed inset-0 z-50 flex">
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="fixed inset-0 bg-black/45 dark:bg-black/65"
+                className="fixed inset-0 bg-black/60"
                 onClick={onCloseMobile}
               />
               <motion.aside
-                initial={{ x: "-104%" }}
+                initial={{ x: "-100%" }}
                 animate={{ x: 0 }}
-                exit={{ x: "-104%" }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-10 w-[86vw] max-w-[310px] h-full will-change-transform"
+                exit={{ x: "-100%" }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-10 w-[84vw] max-w-[300px] h-full will-change-transform"
               >
                 {sidebarCard}
               </motion.aside>

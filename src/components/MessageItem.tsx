@@ -321,7 +321,7 @@ export const MessageItem = memo(function MessageItem({
               ) : (
                 <div
                   key={att.id}
-                  className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#F0F1F4] dark:bg-[#1A1C23] border border-black/[0.06] dark:border-white/[0.09] text-xs text-[#3C4043] dark:text-[#C4C7C5]"
+                  className="flex items-center gap-2 px-3 py-2 rounded-full bg-[var(--flat-surface)] border border-[var(--flat-border)] text-xs text-zinc-700 dark:text-zinc-300"
                 >
                   <FileText className="w-4 h-4 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]" />
                   <span className="truncate max-w-[180px] font-mono">{att.name}</span>
@@ -384,7 +384,7 @@ export const MessageItem = memo(function MessageItem({
                   setEditing(true);
                 }}
                 aria-label="Edit prompt"
-                className={`shrink-0 h-8 w-8 flex items-center justify-center rounded-full text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#F1F3F7] hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition-opacity duration-150 cursor-pointer ${
+                className={`shrink-0 h-8 w-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[var(--flat-surface-hover)] transition-opacity duration-150 cursor-pointer ${
                   showUserEditAction
                     ? "opacity-90 pointer-events-auto"
                     : "opacity-0 pointer-events-none sm:pointer-events-auto sm:group-hover:opacity-100 focus:opacity-100"
@@ -480,13 +480,13 @@ export const MessageItem = memo(function MessageItem({
         )}
 
         {message.error ? (
-          <div className="p-3 rounded-2xl bg-rose-500/[0.08] border border-rose-500/25 text-sm text-rose-700 dark:text-rose-300 space-y-2">
+          <div className="p-3.5 rounded-2xl bg-[#fef2f2] dark:bg-[#1c1214] border border-[#fecaca] dark:border-[#3f1d24] text-sm text-rose-700 dark:text-rose-300 space-y-2.5">
             <p>{message.error}</p>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleRegenerateSelf}
-                className="min-h-[36px] px-3 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-xs font-medium text-rose-700 dark:text-rose-200 transition-colors cursor-pointer"
+                className="min-h-9 px-3.5 rounded-full bg-[#fee2e2] dark:bg-[#2f151b] hover:bg-[#fecaca] dark:hover:bg-[#3f1d24] text-xs font-medium text-rose-700 dark:text-rose-200 transition-colors cursor-pointer"
               >
                 Retry
               </button>
@@ -494,7 +494,7 @@ export const MessageItem = memo(function MessageItem({
                 <button
                   type="button"
                   onClick={() => onRestorePrompt(previousUserPrompt)}
-                  className="min-h-[36px] px-3 rounded-xl bg-black/[0.06] dark:bg-white/[0.08] hover:bg-black/[0.1] dark:hover:bg-white/[0.12] text-xs font-medium text-[#111318] dark:text-[#E8EAED] transition-colors cursor-pointer"
+                  className="min-h-9 px-3.5 rounded-full bg-[var(--flat-surface)] border border-[var(--flat-border)] hover:bg-[var(--flat-surface-hover)] text-xs font-medium text-zinc-900 dark:text-zinc-200 transition-colors cursor-pointer"
                 >
                   Restore to input
                 </button>
@@ -502,7 +502,7 @@ export const MessageItem = memo(function MessageItem({
               <button
                 type="button"
                 onClick={onOpenBridge}
-                className="min-h-[36px] px-3 rounded-xl bg-black/[0.06] dark:bg-white/[0.08] hover:bg-black/[0.1] dark:hover:bg-white/[0.12] text-xs font-medium text-[#111318] dark:text-[#E8EAED] transition-colors cursor-pointer"
+                className="min-h-9 px-3.5 rounded-full bg-[var(--flat-surface)] border border-[var(--flat-border)] hover:bg-[var(--flat-surface-hover)] text-xs font-medium text-zinc-900 dark:text-zinc-200 transition-colors cursor-pointer"
               >
                 Backend Settings
               </button>
@@ -562,10 +562,10 @@ export const MessageItem = memo(function MessageItem({
               onClick={handleToggleSpeech}
               title={isSpeaking ? "Stop reading" : "Read aloud"}
               aria-label={isSpeaking ? "Stop reading" : "Read aloud"}
-              className={`h-7 w-7 inline-flex items-center justify-center rounded-full transition-all duration-150 active:scale-90 active:opacity-100 cursor-pointer ${
+              className={`h-8 w-8 inline-flex items-center justify-center rounded-full transition-colors duration-150 active:scale-95 active:opacity-100 cursor-pointer ${
                 isSpeaking
-                  ? "text-[#1A73E8] dark:text-[#7CACF8] bg-[#1A73E8]/10 dark:bg-[#4C8DF6]/15"
-                  : "text-[#4B5563] dark:text-[#B4BAC4] hover:text-[#111318] dark:hover:text-[#F8FAFC] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+                  ? "text-sky-600 dark:text-sky-400 bg-[var(--flat-surface)]"
+                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[var(--flat-surface)]"
               }`}
             >
               {isSpeaking ? (
@@ -580,10 +580,10 @@ export const MessageItem = memo(function MessageItem({
               onClick={handleCopy}
               title={copied ? "Copied" : "Copy"}
               aria-label="Copy response"
-              className={`h-7 w-7 inline-flex items-center justify-center rounded-full transition-all duration-150 active:scale-90 active:opacity-100 cursor-pointer ${
+              className={`h-8 w-8 inline-flex items-center justify-center rounded-full transition-colors duration-150 active:scale-95 active:opacity-100 cursor-pointer ${
                 copied
-                  ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
-                  : "text-[#4B5563] dark:text-[#B4BAC4] hover:text-[#111318] dark:hover:text-[#F8FAFC] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+                  ? "text-emerald-600 dark:text-emerald-400 bg-[var(--flat-surface)]"
+                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[var(--flat-surface)]"
               }`}
             >
               {copied ? (
