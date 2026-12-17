@@ -99,14 +99,14 @@ function PastedContentCard({
         : Clipboard;
 
   return (
-    <div className="claude-pasted-card min-w-0 w-fit max-w-[84%] sm:max-w-[76%] rounded-[20px] overflow-hidden">
+    <div className="min-w-0 w-fit max-w-[84%] sm:max-w-[76%] rounded-[18px] bg-[#f4f4f6] dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] overflow-hidden">
       <div className="px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Icon className="w-3.5 h-3.5 shrink-0 text-[#6B7280] dark:text-[#8E95A2]" />
-          <span className="text-[11.5px] font-medium text-[#525866] dark:text-[#9CA3AF] truncate">
+          <Icon className="w-3.5 h-3.5 shrink-0 text-[#71717a]" />
+          <span className="text-[11.5px] font-medium text-[#52525b] dark:text-[#a1a1aa] truncate">
             {block.title}
           </span>
-          <span className="px-1.5 py-0.5 rounded-full bg-black/[0.05] dark:bg-white/[0.07] text-[10px] font-mono text-[#6B7280] dark:text-[#8E95A2] shrink-0">
+          <span className="px-1.5 py-0.5 rounded-full bg-[#e8e8ec] dark:bg-[#222226] text-[10px] font-mono text-[#71717a] dark:text-[#8e8e93] shrink-0">
             {block.metaLabel}
           </span>
         </div>
@@ -122,10 +122,10 @@ function PastedContentCard({
             }}
             aria-label={`Copy ${block.title.toLowerCase()}`}
             title={copied ? "Copied" : "Copy"}
-            className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#F1F3F7] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+            className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#71717a] hover:text-[#111318] dark:hover:text-[#f4f4f5] hover:bg-[#e8e8ec] dark:hover:bg-[#242428] transition-colors cursor-pointer"
           >
             {copied ? (
-              <Check className="w-3 h-3 text-emerald-500" />
+              <Check className="w-3 h-3 text-[#22c55e]" />
             ) : (
               <Copy className="w-3 h-3" />
             )}
@@ -140,7 +140,7 @@ function PastedContentCard({
               }}
               aria-expanded={expanded}
               aria-label={expanded ? "Collapse pasted block" : "Expand pasted block"}
-              className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#6B7280] dark:text-[#8E95A2] hover:text-[#111318] dark:hover:text-[#F1F3F7] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+              className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#71717a] hover:text-[#111318] dark:hover:text-[#f4f4f5] hover:bg-[#e8e8ec] dark:hover:bg-[#242428] transition-colors cursor-pointer"
             >
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform duration-150 ${
@@ -159,7 +159,7 @@ function PastedContentCard({
         className={`px-3.5 pb-2.5 pt-0.5 ${isLong ? "cursor-pointer" : ""}`}
       >
         <div
-          className={`font-mono text-[12px] leading-[1.55] text-[#272B33] dark:text-[#D5DBE5] whitespace-pre-wrap break-all ${
+          className={`font-mono text-[12px] leading-[1.55] text-[#27272a] dark:text-[#d4d4d8] whitespace-pre-wrap break-all ${
             expanded ? "max-h-56 overflow-y-auto chat-scroll" : "line-clamp-2"
           }`}
         >
@@ -400,27 +400,20 @@ export const MessageItem = memo(function MessageItem({
                   setShowUserEditAction((v) => !v);
                 }
               }}
-              className="lg-bubble min-w-0 max-w-[84%] sm:max-w-[76%] rounded-[22px] text-[#111318] dark:text-[#F1F3F7] text-[15px] leading-[1.55] overflow-hidden"
+              className="min-w-0 max-w-[84%] sm:max-w-[76%] rounded-[20px] bg-[#efefef] dark:bg-[#232327] text-[#111318] dark:text-[#f4f4f5] text-[15px] leading-[1.55] overflow-hidden"
             >
               <div
-                className={`relative px-4 pt-2.5 ${
+                className={`px-4 pt-2.5 ${
                   collapsible ? "pb-1.5" : "pb-2.5"
                 }`}
               >
                 <div
                   className={`whitespace-pre-wrap [overflow-wrap:anywhere] break-words ${
-                    collapsed ? "max-h-[6.3rem] overflow-hidden" : ""
+                    collapsed ? "line-clamp-4" : ""
                   }`}
                 >
                   {displayText}
                 </div>
-
-                {collapsed && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#F0F1F4] via-[#F0F1F4]/85 to-transparent dark:from-[#25272F] dark:via-[#25272F]/85"
-                  />
-                )}
               </div>
 
               {collapsible && (
@@ -432,7 +425,7 @@ export const MessageItem = memo(function MessageItem({
                       setPromptExpanded((v) => !v);
                     }}
                     aria-expanded={promptExpanded}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[#4A5568] dark:text-[#A8B2C2] hover:text-[#111318] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[#52525b] dark:text-[#a1a1aa] hover:text-[#111318] dark:hover:text-[#f4f4f5] hover:bg-[#e4e4e7] dark:hover:bg-[#2c2c31] transition-colors cursor-pointer"
                   >
                     <span>{promptExpanded ? "Show less" : "Show more"}</span>
                     <ChevronDown

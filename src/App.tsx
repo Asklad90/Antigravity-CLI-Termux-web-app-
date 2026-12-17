@@ -57,8 +57,6 @@ import { TermuxBridgeSheet } from "./components/TermuxBridgeSheet";
 import { SkillsSheet } from "./components/SkillsSheet";
 import { UsageSheet } from "./components/UsageSheet";
 import { PreviewPanel } from "./components/PreviewPanel";
-import { LiquidGlassDefs } from "./components/ui/LiquidGlassDefs";
-import { useLiquidGlassSpecular } from "./components/ui/useLiquidGlassSpecular";
 import { extractLocalUrlsFromMessages } from "./lib/preview";
 import { convertFilesToAttachments } from "./lib/fileAttachments";
 import AIComposer, {
@@ -111,8 +109,6 @@ export default function App() {
   const [glassPresetId, setGlassPresetId] = useState<LiquidGlassPresetId>(() =>
     loadGlassPreset()
   );
-  const headerTabsRef = useLiquidGlassSpecular<HTMLDivElement>();
-  const scrollFabRef = useLiquidGlassSpecular<HTMLButtonElement>();
   const [sessions, setSessions] = useState<ChatSession[]>(() => loadSessions());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() => {
     const savedId = loadActiveSessionId();
@@ -1275,8 +1271,7 @@ export default function App() {
   }, [messages]);
 
   return (
-    <div className="lg-ambient-stage h-dvh w-full flex overflow-hidden bg-white dark:bg-[#090A0D] text-[#111318] dark:text-[#EDEDED]">
-      <LiquidGlassDefs presetId={glassPresetId} />
+    <div className="h-dvh w-full flex overflow-hidden bg-white dark:bg-[#0a0a0a] text-[#111318] dark:text-[#f4f4f5]">
       <Sidebar
         openMobile={mobileSidebarOpen}
         openDesktop={desktopSidebarOpen}
@@ -1311,11 +1306,11 @@ export default function App() {
       />
 
       {/* Main workspace stage */}
-      <div className="flex-1 flex flex-col min-w-0 h-full relative z-10">
-        {/* Claude-inspired floating mobile top bar */}
-        <header className="pointer-events-none absolute top-0 inset-x-0 px-3 sm:px-4 pt-safe z-20 bg-gradient-to-b from-white/92 via-white/55 to-transparent dark:from-[#090A0D]/92 dark:via-[#090A0D]/55 dark:to-transparent">
+      <div className="flex-1 flex flex-col min-w-0 h-full relative bg-white dark:bg-[#0a0a0a]">
+        {/* Solid flat top bar */}
+        <header className="shrink-0 bg-white dark:bg-[#0a0a0a] px-3 sm:px-4 pt-safe z-20">
           <div className="h-[56px] grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            {/* Left: circular hamburger menu tap target */}
+            {/* Left: flat circular hamburger button */}
             <div className="flex items-center justify-start">
               <button
                 type="button"
@@ -1327,18 +1322,17 @@ export default function App() {
                   }
                 }}
                 aria-label="Toggle navigation menu"
-                className="pointer-events-auto claude-top-pill h-10 w-10 rounded-full flex items-center justify-center text-[#1F2329] dark:text-[#E5E7EB] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all duration-150 active:scale-92 cursor-pointer shrink-0"
+                className="h-10 w-10 rounded-full bg-[#f4f4f6] dark:bg-[#18181b] hover:bg-[#eaeaee] dark:hover:bg-[#242428] flex items-center justify-center text-[#111318] dark:text-[#e4e4e7] transition-colors duration-150 active:scale-95 cursor-pointer shrink-0"
               >
                 <Menu className="w-[18px] h-[18px]" strokeWidth={2} />
               </button>
             </div>
 
-            {/* Center: pill-shaped segmented control ("Chat" / "Preview") */}
+            {/* Center: flat pill segmented control ("Chat" / "Preview") */}
             <div
-              ref={headerTabsRef}
               role="tablist"
               aria-label="Workspace view"
-              className="pointer-events-auto claude-top-pill inline-flex items-center p-1 h-10 rounded-full shrink-0"
+              className="bg-[#f4f4f6] dark:bg-[#161618] inline-flex items-center p-1 h-10 rounded-full shrink-0"
             >
               {(["chat", "preview"] as const).map((tabKey) => {
                 const selected = activeTab === tabKey;
@@ -1351,15 +1345,15 @@ export default function App() {
                     onClick={() => handleSelectTab(tabKey)}
                     className={`relative h-8 px-4 rounded-full text-[13px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
                       selected
-                        ? "text-[#111318] dark:text-[#F8FAFC]"
-                        : "text-[#646A75] dark:text-[#9096A3] hover:text-[#111318] dark:hover:text-[#E5E7EB]"
+                        ? "text-[#111318] dark:text-[#ffffff]"
+                        : "text-[#71717a] dark:text-[#71717a] hover:text-[#111318] dark:hover:text-[#d4d4d8]"
                     }`}
                   >
                     {selected && (
                       <motion.span
                         layoutId="workspace-tab-pill"
                         transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                        className="absolute inset-0 rounded-full claude-tab-active"
+                        className="absolute inset-0 rounded-full bg-white dark:bg-[#2b2b30]"
                       />
                     )}
                     <span className="relative z-10 capitalize">{tabKey}</span>
@@ -1368,9 +1362,9 @@ export default function App() {
               })}
             </div>
 
-            {/* Right: shared pill with status dot + icon-only compose button */}
+            {/* Right: solid green status dot + icon button in one flat pill */}
             <div className="flex items-center justify-end">
-              <div className="pointer-events-auto claude-top-pill rounded-full h-10 px-1.5 inline-flex items-center gap-0.5 shrink-0">
+              <div className="bg-[#f4f4f6] dark:bg-[#161618] rounded-full h-10 px-1.5 inline-flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setBridgeSheetOpen(true)}
@@ -1388,15 +1382,15 @@ export default function App() {
                         ? "Working…"
                         : "Idle / Ready"
                   }
-                  className="h-8 w-7 rounded-full flex items-center justify-center hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition-all duration-150 active:scale-90 cursor-pointer shrink-0"
+                  className="h-8 w-7 rounded-full flex items-center justify-center hover:bg-[#eaeaee] dark:hover:bg-[#242428] transition-colors duration-150 active:scale-95 cursor-pointer shrink-0"
                 >
                   <span
-                    className={`w-2 h-2 rounded-full transition-colors duration-200 ${
+                    className={`w-2 h-2 rounded-full ${
                       !bridgeConnected
-                        ? "bg-rose-500/85"
+                        ? "bg-[#ef4444]"
                         : isGenerating
-                          ? "bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.65)]"
-                          : "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.72)]"
+                          ? "bg-[#f59e0b]"
+                          : "bg-[#22c55e]"
                     }`}
                   />
                 </button>
@@ -1406,7 +1400,7 @@ export default function App() {
                   onClick={handleNewChat}
                   aria-label="New chat"
                   title="New chat"
-                  className="h-8 w-8 rounded-full flex items-center justify-center text-[#1F2329] dark:text-[#E5E7EB] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-all duration-150 active:scale-90 cursor-pointer shrink-0"
+                  className="h-8 w-8 rounded-full flex items-center justify-center text-[#111318] dark:text-[#e4e4e7] hover:bg-[#eaeaee] dark:hover:bg-[#242428] transition-colors duration-150 active:scale-95 cursor-pointer shrink-0"
                 >
                   <SquarePen className="w-[16px] h-[16px]" strokeWidth={1.9} />
                 </button>
@@ -1419,74 +1413,75 @@ export default function App() {
         <div
           className={
             activeTab === "chat"
-              ? "flex-1 min-h-0 flex flex-col relative"
+              ? "flex-1 min-h-0 flex flex-col relative bg-white dark:bg-[#0a0a0a]"
               : "hidden"
           }
         >
-          <main
-            ref={scrollContainerRef}
-            onScroll={handleScroll}
-            className="flex-1 overflow-y-auto chat-scroll flex flex-col"
-          >
-            {messages.length === 0 ? (
-              <div className="flex-1 flex flex-col pt-chat-header-safe pb-36">
-                <WelcomeScreen />
-              </div>
-            ) : (
-              <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-chat-header-safe pb-44 sm:pb-48 space-y-4">
-                {messages.map((msg) => (
-                  <MessageItem
-                    key={msg.id}
-                    message={msg}
-                    previousUserPrompt={
-                      msg.role === "model" ? prevUserPrompts.get(msg.id) : undefined
+          <div className="flex-1 min-h-0 relative flex flex-col">
+            <main
+              ref={scrollContainerRef}
+              onScroll={handleScroll}
+              className="flex-1 overflow-y-auto chat-scroll flex flex-col"
+            >
+              {messages.length === 0 ? (
+                <div className="flex-1 flex flex-col py-6">
+                  <WelcomeScreen />
+                </div>
+              ) : (
+                <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-3 pb-6 space-y-4">
+                  {messages.map((msg) => (
+                    <MessageItem
+                      key={msg.id}
+                      message={msg}
+                      previousUserPrompt={
+                        msg.role === "model" ? prevUserPrompts.get(msg.id) : undefined
+                      }
+                      isLastAssistant={msg.id === lastAssistantId}
+                      isGenerating={isGenerating}
+                      bridgeConfig={bridgeConfig}
+                      bridgeConnected={bridgeConnected}
+                      orbPresetId={orbPresetId}
+                      onCopyText={handleCopyText}
+                      onRegenerate={handleRegenerate}
+                      onModify={handleModify}
+                      onEditUserMessage={handleEditUserMessage}
+                      onRestorePrompt={handleRestorePromptToComposer}
+                      onOpenBridge={handleOpenBridgeSheet}
+                    />
+                  ))}
+
+                  <LiveToolStatusBar
+                    steps={
+                      lastMessage?.role === "model" && lastMessage.text.length > 0
+                        ? lastMessage.thinkingSteps
+                        : undefined
                     }
-                    isLastAssistant={msg.id === lastAssistantId}
                     isGenerating={isGenerating}
-                    bridgeConfig={bridgeConfig}
-                    bridgeConnected={bridgeConnected}
-                    orbPresetId={orbPresetId}
-                    onCopyText={handleCopyText}
-                    onRegenerate={handleRegenerate}
-                    onModify={handleModify}
-                    onEditUserMessage={handleEditUserMessage}
-                    onRestorePrompt={handleRestorePromptToComposer}
-                    onOpenBridge={handleOpenBridgeSheet}
                   />
-                ))}
+                </div>
+              )}
+            </main>
 
-                <LiveToolStatusBar
-                  steps={
-                    lastMessage?.role === "model" && lastMessage.text.length > 0
-                      ? lastMessage.thinkingSteps
-                      : undefined
-                  }
-                  isGenerating={isGenerating}
-                />
-              </div>
-            )}
-          </main>
+            <AnimatePresence>
+              {showScrollDown && messages.length > 0 && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, y: 10, scale: 0.92 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.92 }}
+                  transition={{ duration: 0.16 }}
+                  onClick={() => scrollToBottom(true)}
+                  aria-label="Scroll to latest message"
+                  className="absolute right-4 sm:right-8 bottom-3 z-20 h-10 w-10 rounded-full bg-[#f4f4f6] dark:bg-[#1c1c20] border border-[#e4e4e7] dark:border-[#2c2c32] flex items-center justify-center text-[#111318] dark:text-[#f4f4f5] active:scale-95 transition-transform cursor-pointer"
+                >
+                  <ArrowDown className="w-4 h-4" />
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </div>
 
-          <AnimatePresence>
-            {showScrollDown && messages.length > 0 && (
-              <motion.button
-                ref={scrollFabRef}
-                type="button"
-                initial={{ opacity: 0, y: 12, scale: 0.88 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 10, scale: 0.88 }}
-                transition={{ type: "spring", stiffness: 440, damping: 30 }}
-                onClick={() => scrollToBottom(true)}
-                aria-label="Scroll to latest message"
-                className="lg-fab lg-specular absolute right-4 sm:right-8 bottom-36 z-20 h-11 w-11 rounded-full flex items-center justify-center text-[#111318] dark:text-[#F4F6FA] active:scale-90 transition-transform cursor-pointer"
-              >
-                <ArrowDown className="w-4 h-4 relative z-10" />
-              </motion.button>
-            )}
-          </AnimatePresence>
-
-          {/* Floating Liquid Glass Composer dock */}
-          <div className="pointer-events-none absolute bottom-0 inset-x-0 z-20">
+          {/* Solid flat bottom composer dock */}
+          <div className="shrink-0 bg-white dark:bg-[#0a0a0a] z-20">
             <AIComposer
               embedded
               initialTheme={theme}
@@ -1512,7 +1507,7 @@ export default function App() {
           <div
             className={
               activeTab === "preview"
-                ? "flex-1 min-h-0 flex flex-col overflow-hidden pt-preview-header-safe"
+                ? "flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-[#0a0a0a]"
                 : "hidden"
             }
           >
@@ -1558,7 +1553,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.94 }}
             transition={{ type: "spring", stiffness: 440, damping: 32 }}
-            className="lg-pill lg-specular fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-[#111318] dark:text-[#F4F6FA] text-xs font-medium whitespace-nowrap"
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#f4f4f6] dark:bg-[#1c1c20] border border-[#e4e4e7] dark:border-[#2c2c32] text-[#111318] dark:text-[#f4f4f5] text-xs font-medium whitespace-nowrap"
           >
             {toast}
           </motion.div>

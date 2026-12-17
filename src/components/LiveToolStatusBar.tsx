@@ -140,7 +140,7 @@ export const LiveToolStatusBar = memo(function LiveToolStatusBar({
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="pt-2 pb-1"
         >
-          <div className="rounded-2xl lg-chip border border-black/[0.08] dark:border-white/[0.11] bg-[#F5F7FA]/90 dark:bg-[#101216]/90 overflow-hidden shadow-xs">
+          <div className="rounded-2xl border border-[#e4e4e7] dark:border-[#26262a] bg-[#f4f4f6] dark:bg-[#161618] overflow-hidden">
             {/* Compact clickable bar */}
             <button
               type="button"

@@ -39,7 +39,6 @@ import {
 } from '../../lib/pastedContent';
 import { loadComposerDraft, saveComposerDraft } from '../../lib/storage';
 import { listTermuxFiles, readTermuxFile } from '../../lib/termuxBridge';
-import { useLiquidGlassSpecular } from './useLiquidGlassSpecular';
 
 export type ThemeMode = 'dark' | 'light';
 export type ComposerMode = 'Plan' | 'Ask' | 'Build';
@@ -1150,7 +1149,6 @@ export default function AIComposer({
     readingFilesCount === 0 &&
     (promptText.trim().length > 0 || totalAttachmentsCount > 0);
   const showInlineAutoToggle = autoMode && (autoPillHovered || tourHoverAutoPill);
-  const composerCardRef = useLiquidGlassSpecular<HTMLDivElement>();
 
   return (
     <div
@@ -1158,14 +1156,14 @@ export default function AIComposer({
       aria-label="AI prompt composer"
       className={`aic-root w-full text-[var(--aic-text-primary)] ${
         embedded
-          ? 'shrink-0 px-3 sm:px-6 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-white/92 via-white/55 to-transparent dark:from-[#090A0D]/94 dark:via-[#090A0D]/55 dark:to-transparent'
-          : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-[#090A0D]'
+          ? 'shrink-0 px-3 sm:px-6 pt-2 pb-safe bg-white dark:bg-[#0a0a0a]'
+          : 'min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 bg-[#0a0a0a]'
       }`}
     >
-      <div className="w-full max-w-3xl mx-auto relative pointer-events-auto">
+      <div className="w-full max-w-3xl mx-auto relative">
         {/* Local feedback toast */}
         {toastMessage && (
-          <div className="mb-2 px-3.5 py-2 rounded-2xl lg-pill text-xs text-[var(--aic-text-secondary)] flex items-center justify-between gap-2">
+          <div className="mb-2 px-3.5 py-2 rounded-2xl bg-[#f4f4f6] dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] text-xs text-[var(--aic-text-secondary)] flex items-center justify-between gap-2">
             <span>{toastMessage}</span>
             <button
               type="button"
@@ -1182,7 +1180,7 @@ export default function AIComposer({
         {contextMenuOpen && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute left-0 bottom-full mb-2 w-60 rounded-2xl lg-popover lg-specular p-1.5 z-40"
+            className="absolute left-0 bottom-full mb-2 w-60 rounded-2xl bg-white dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] p-1.5 z-40"
           >
             <div className="px-2.5 py-1 text-[11px] font-medium text-[var(--aic-text-muted)]">
               Add context
@@ -1209,7 +1207,7 @@ export default function AIComposer({
         {!contextMenuOpen && filteredSlash.length > 0 && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute left-0 right-0 bottom-full mb-2 rounded-2xl lg-popover lg-specular overflow-hidden p-1.5 z-40"
+            className="absolute left-0 right-0 bottom-full mb-2 rounded-2xl bg-white dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] overflow-hidden p-1.5 z-40"
           >
             {filteredSlash.map((cmd) => (
               <button
@@ -1252,21 +1250,21 @@ export default function AIComposer({
                 <motion.div
                   key={item.id}
                   layout
-                  initial={{ opacity: 0, scale: 0.92 }}
+                  initial={{ opacity: 0, scale: 0.94 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.92 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
                   transition={{ duration: 0.14 }}
-                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full lg-pill lg-specular border border-[#1A73E8]/25 dark:border-[#4C8DF6]/30 text-xs max-w-full"
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-[#f4f4f6] dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] text-xs max-w-full"
                 >
-                  <Clock className="w-3.5 h-3.5 shrink-0 text-[#1A73E8] dark:text-[#7CACF8]" />
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#1A73E8] dark:text-[#8AB4F8] shrink-0">
+                  <Clock className="w-3.5 h-3.5 shrink-0 text-[var(--aic-accent)]" />
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--aic-accent)] shrink-0">
                     {queuedMessages.length > 1 ? `Next #${idx + 1}` : 'Queued'}
                   </span>
                   <span className="truncate max-w-[170px] sm:max-w-[290px] text-[var(--aic-text-primary)]">
                     {item.text || 'Attached file(s)'}
                   </span>
                   {item.attachmentCount && item.attachmentCount > 0 ? (
-                    <span className="px-1.5 py-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.09] text-[10px] font-mono text-[var(--aic-text-muted)] shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#e8e8ec] dark:bg-[#222226] text-[10px] font-mono text-[var(--aic-text-muted)] shrink-0">
                       +{item.attachmentCount}
                     </span>
                   ) : null}
@@ -1280,7 +1278,7 @@ export default function AIComposer({
                           : 'Send queued message now'
                       }
                       aria-label="Send queued message now"
-                      className="p-1 rounded-full text-[#1A73E8] dark:text-[#8AB4F8] hover:bg-[#1A73E8]/12 dark:hover:bg-[#4C8DF6]/20 transition-colors cursor-pointer shrink-0"
+                      className="p-1 rounded-full text-[var(--aic-accent)] hover:bg-[#e8e8ec] dark:hover:bg-[#242428] transition-colors cursor-pointer shrink-0"
                     >
                       <CornerDownLeft className="w-3.5 h-3.5" />
                     </button>
@@ -1291,7 +1289,7 @@ export default function AIComposer({
                       onClick={() => onRemoveQueued(item.id)}
                       title="Remove from queue"
                       aria-label="Remove queued message"
-                      className="p-1 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-colors cursor-pointer shrink-0"
+                      className="p-1 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] hover:bg-[#e8e8ec] dark:hover:bg-[#242428] transition-colors cursor-pointer shrink-0"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1302,10 +1300,9 @@ export default function AIComposer({
           )}
         </AnimatePresence>
 
-        {/* Composer Full-Width Rounded Pill Card */}
+        {/* Solid Flat Full-Width Rounded Pill Input Bar */}
         <div
-          ref={composerCardRef}
-          className="rounded-[28px] claude-composer transition-colors"
+          className="rounded-[26px] bg-[#f4f4f6] dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] focus-within:border-[#d4d4d8] dark:focus-within:border-[#38383f] transition-colors"
         >
           {/* Active capabilities, pasted content cards & attached files strip */}
           {(totalAttachmentsCount > 0 ||
@@ -1351,7 +1348,7 @@ export default function AIComposer({
                   return (
                     <div
                       key={att.id}
-                      className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 rounded-2xl bg-black/[0.05] dark:bg-white/[0.06] border border-black/[0.07] dark:border-white/[0.09] text-xs text-[var(--aic-text-primary)] max-w-[260px]"
+                      className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 rounded-2xl bg-[#eaeaee] dark:bg-[#202024] border border-[#dcdce0] dark:border-[#2c2c32] text-xs text-[var(--aic-text-primary)] max-w-[260px]"
                       title={block.content}
                     >
                       <PastedIcon className="w-3.5 h-3.5 shrink-0 text-[var(--aic-text-secondary)]" />
@@ -1367,7 +1364,7 @@ export default function AIComposer({
                         type="button"
                         onClick={() => handleRemoveLocalAttachment(att.id)}
                         aria-label={`Remove ${block.title}`}
-                        className="p-1 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] cursor-pointer shrink-0"
+                        className="p-1 rounded-full text-[var(--aic-text-muted)] hover:text-[var(--aic-text-primary)] hover:bg-[#dcdce0] dark:hover:bg-[#2c2c32] cursor-pointer shrink-0"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1448,10 +1445,10 @@ export default function AIComposer({
             />
           </div>
 
-          {/* Bottom Controls Row: + (attach), Build dropdown, sparkle model dropdown, Stop (red) / Send */}
-          <div className="px-2.5 pb-2.5 pt-1 flex items-center justify-between gap-1.5">
-            {/* Left controls: +, Mode dropdown ("Build"), Sparkle-icon model/tool dropdown */}
-            <div className="flex items-center gap-1.5 min-w-0">
+          {/* Bottom Controls Row: flat line icons with no glass buttons behind them */}
+          <div className="px-2.5 pb-2 pt-0.5 flex items-center justify-between gap-1.5">
+            {/* Left controls: +, Build dropdown, Sparkle model dropdown */}
+            <div className="flex items-center gap-0.5 min-w-0">
               {/* + Attach / Capabilities trigger */}
               <div className="relative shrink-0">
                 <button
@@ -1465,13 +1462,13 @@ export default function AIComposer({
                   }}
                   aria-label="Attach files and tools"
                   aria-expanded={attachMenuOpen}
-                  className="h-9 w-9 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center justify-center text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] transition-all active:scale-92 cursor-pointer shrink-0"
+                  className="h-9 w-9 rounded-full bg-transparent hover:bg-[#e6e6ea] dark:hover:bg-[#232327] inline-flex items-center justify-center text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] transition-colors active:scale-95 cursor-pointer shrink-0"
                 >
                   <Plus
                     className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
                       attachMenuOpen ? 'rotate-45' : ''
                     }`}
-                    strokeWidth={2}
+                    strokeWidth={1.9}
                   />
                 </button>
               </div>
@@ -1489,7 +1486,7 @@ export default function AIComposer({
                   }}
                   aria-haspopup="menu"
                   aria-expanded={modeMenuOpen}
-                  className="h-9 px-3 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--aic-text-primary)] transition-colors active:scale-95 cursor-pointer whitespace-nowrap"
+                  className="h-9 px-2.5 rounded-full bg-transparent hover:bg-[#e6e6ea] dark:hover:bg-[#232327] inline-flex items-center gap-1 text-[13px] font-medium text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] transition-colors active:scale-95 cursor-pointer whitespace-nowrap"
                 >
                   <span>{mode}</span>
                   <ChevronDown
@@ -1502,7 +1499,7 @@ export default function AIComposer({
                 {modeMenuOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute left-0 bottom-11 z-40 w-36 p-1.5 rounded-2xl lg-popover lg-specular space-y-0.5"
+                    className="absolute left-0 bottom-11 z-40 w-36 p-1.5 rounded-2xl bg-white dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] space-y-0.5"
                   >
                     {orderedModes.map((m) => {
                       const active = m === mode;
@@ -1531,7 +1528,7 @@ export default function AIComposer({
                 onMouseEnter={() => setAutoPillHovered(true)}
                 onMouseLeave={() => setAutoPillHovered(false)}
               >
-                <div className="h-9 rounded-full bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] inline-flex items-center transition-colors max-w-full">
+                <div className="h-9 rounded-full bg-transparent hover:bg-[#e6e6ea] dark:hover:bg-[#232327] inline-flex items-center transition-colors max-w-full">
                   <button
                     type="button"
                     onClick={handleOpenModelMenu}
@@ -1547,15 +1544,15 @@ export default function AIComposer({
                         ? 'Auto model routing'
                         : `${activeModel.name} · ${activeModel.effort}`
                     }
-                    className="h-9 px-2.5 inline-flex items-center gap-1 text-xs font-medium text-[var(--aic-text-primary)] cursor-pointer whitespace-nowrap min-w-0"
+                    className="h-9 px-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)] cursor-pointer whitespace-nowrap min-w-0"
                   >
                     <Sparkles
-                      className={`w-[15px] h-[15px] shrink-0 ${
+                      className={`w-[16px] h-[16px] shrink-0 ${
                         autoMode
                           ? 'text-[var(--aic-accent)]'
-                          : 'text-[var(--aic-text-primary)]'
+                          : 'text-[var(--aic-text-secondary)]'
                       }`}
-                      strokeWidth={1.9}
+                      strokeWidth={1.85}
                     />
                     <ChevronDown
                       className={`w-3.5 h-3.5 text-[var(--aic-text-muted)] shrink-0 transition-transform duration-150 ${
@@ -1575,7 +1572,7 @@ export default function AIComposer({
                       aria-label="Disable Auto model routing"
                       className="mr-2 w-7 h-4 rounded-full bg-[var(--aic-accent)] p-0.5 flex items-center justify-end transition-colors cursor-pointer shrink-0"
                     >
-                      <span className="w-3 h-3 rounded-full bg-white shadow-xs" />
+                      <span className="w-3 h-3 rounded-full bg-white" />
                     </button>
                   )}
                 </div>
@@ -1587,7 +1584,7 @@ export default function AIComposer({
                     onMouseMove={() => {
                       if (!modelMenuPointerReady) setModelMenuPointerReady(true);
                     }}
-                    className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 bottom-12 z-40 w-[272px] max-w-[calc(100vw-1.5rem)] rounded-2xl lg-popover lg-specular p-2"
+                    className="absolute left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 bottom-11 z-40 w-[272px] max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] p-2"
                   >
                     {/* Animated Search Reveal */}
                     <div
@@ -1801,7 +1798,7 @@ export default function AIComposer({
                           scheduleHideEffortSubmenu();
                         }}
                         style={{ bottom: `${effortBottomOffsetPx}px` }}
-                        className="hidden sm:block absolute left-full ml-2 w-36 p-1.5 rounded-2xl lg-popover lg-specular transition-all duration-150"
+                        className="hidden sm:block absolute left-full ml-2 w-36 p-1.5 rounded-2xl bg-white dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] transition-all duration-150"
                       >
                         <div className="px-2.5 py-1 text-[11px] font-medium text-[var(--aic-text-muted)]">
                           Reasoning effort
@@ -1829,20 +1826,20 @@ export default function AIComposer({
               </div>
             </div>
 
-            {/* Right controls: Voice dictation (idle), prominent red Stop (running), Send/Queue up-arrow */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            {/* Right controls: flat mic icon, flat red Stop (running), flat Send/Queue arrow */}
+            <div className="flex items-center gap-1 shrink-0">
               {!isGenerating && (
                 <button
                   type="button"
                   onClick={handleRecordClick}
                   aria-label={isRecording ? 'Stop recording' : 'Voice dictation'}
-                  className={`h-9 rounded-full border inline-flex items-center justify-center gap-1.5 text-xs font-medium transition-all active:scale-92 cursor-pointer whitespace-nowrap ${
+                  className={`h-9 rounded-full inline-flex items-center justify-center gap-1.5 text-xs font-medium transition-colors active:scale-95 cursor-pointer whitespace-nowrap ${
                     isRecording
-                      ? 'px-3 bg-rose-500/15 border-rose-500/40 text-rose-500'
-                      : 'w-9 bg-[var(--aic-pill-bg)] hover:bg-[var(--aic-pill-hover-bg)] border-[var(--aic-pill-border)] hover:border-[var(--aic-pill-hover-border)] text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)]'
+                      ? 'px-3 bg-[#ef4444] text-white'
+                      : 'w-9 bg-transparent hover:bg-[#e6e6ea] dark:hover:bg-[#232327] text-[var(--aic-text-secondary)] hover:text-[var(--aic-text-primary)]'
                   }`}
                 >
-                  <Mic className="w-4 h-4 shrink-0" />
+                  <Mic className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />
                   {isRecording && (
                     <span className="font-mono text-xs">
                       {formattedRecordingTime}
@@ -1851,20 +1848,20 @@ export default function AIComposer({
                 </button>
               )}
 
-              {/* Prominent circular red stop button shown while agent is running */}
+              {/* Prominent flat solid circular red stop button shown while agent is running */}
               {isGenerating && (
                 <button
                   type="button"
                   onClick={onStop}
                   aria-label="Stop generation"
                   title="Stop generation"
-                  className="h-9 w-9 rounded-full bg-rose-500 hover:bg-rose-600 text-white shadow-[0_2px_14px_rgba(244,63,94,0.45)] flex items-center justify-center active:scale-92 transition-all cursor-pointer shrink-0"
+                  className="h-9 w-9 rounded-full bg-[#ef4444] hover:bg-[#dc2626] text-white flex items-center justify-center active:scale-95 transition-colors cursor-pointer shrink-0"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
                 </button>
               )}
 
-              {/* Send/up-arrow button (hidden while running unless user typed a follow-up to queue) */}
+              {/* Flat send/up-arrow button */}
               {(!isGenerating || isSubmitReady) && (
                 <button
                   type="button"
@@ -1876,13 +1873,13 @@ export default function AIComposer({
                   title={
                     isGenerating ? 'Queue message to send next' : 'Send prompt'
                   }
-                  className={`h-9 w-9 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                  className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                     isSubmitReady && !isSubmitting
-                      ? 'bg-[var(--aic-submit-bg)] text-[var(--aic-submit-fg)] hover:opacity-90 active:scale-92 cursor-pointer shadow-xs'
-                      : 'bg-[var(--aic-submit-disabled-bg)] text-[var(--aic-submit-disabled-fg)] cursor-not-allowed'
+                      ? 'bg-[var(--aic-submit-bg)] text-[var(--aic-submit-fg)] hover:opacity-90 active:scale-95 cursor-pointer'
+                      : 'bg-transparent text-[var(--aic-submit-disabled-fg)] cursor-not-allowed'
                   }`}
                 >
-                  <ArrowUp className="w-4 h-4" strokeWidth={2.2} />
+                  <ArrowUp className="w-[18px] h-[18px]" strokeWidth={2.1} />
                 </button>
               )}
             </div>
@@ -1970,7 +1967,7 @@ export default function AIComposer({
                   animate={{ y: 0 }}
                   exit={{ y: '100%' }}
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                  className="relative z-10 w-full sm:max-w-[420px] max-h-[86dvh] flex flex-col rounded-t-[32px] sm:rounded-[32px] lg-sheet lg-specular border-t sm:border overflow-hidden pb-safe will-change-transform"
+                  className="relative z-10 w-full sm:max-w-[420px] max-h-[86dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#141416] border-t sm:border border-[#e4e4e7] dark:border-[#26262a] overflow-hidden pb-safe will-change-transform"
                 >
                   {/* Drag handle */}
                   <div className="pt-2.5 pb-3.5 flex justify-center shrink-0">
@@ -2119,7 +2116,7 @@ export default function AIComposer({
               className="fixed inset-0 bg-black/55"
               onClick={() => setShowTermuxBrowser(false)}
             />
-            <div className="relative z-10 w-full sm:max-w-lg max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-3xl lg-sheet lg-specular border-t sm:border overflow-hidden">
+            <div className="relative z-10 w-full sm:max-w-lg max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#141416] border-t sm:border border-[#e4e4e7] dark:border-[#26262a] overflow-hidden">
               <div className="p-4 border-b border-black/[0.07] dark:border-white/[0.08] flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="font-display text-base font-semibold text-[#111318] dark:text-[#E8EAED]">

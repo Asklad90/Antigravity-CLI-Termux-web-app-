@@ -174,7 +174,7 @@ export const Sidebar = memo(function Sidebar({
   const sidebarCard = (
     <div
       ref={sidebarGlassRef}
-      className="h-full flex flex-col rounded-[28px] overflow-hidden lg-card lg-specular"
+      className="h-full flex flex-col rounded-[24px] overflow-hidden bg-white dark:bg-[#141416] border border-[#e4e4e7] dark:border-[#26262a]"
     >
       {/* Top workspace header */}
       <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2.5 shrink-0">
@@ -479,7 +479,7 @@ export const Sidebar = memo(function Sidebar({
                               className="fixed inset-0 z-20"
                               onClick={() => setMenuSessionId(null)}
                             />
-                            <div className="absolute right-2 top-10 z-30 w-44 py-1.5 rounded-2xl lg-popover lg-specular">
+                            <div className="absolute right-2 top-10 z-30 w-44 py-1.5 rounded-2xl bg-white dark:bg-[#1a1a1e] border border-[#e4e4e7] dark:border-[#2c2c32]">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -754,8 +754,8 @@ export const Sidebar = memo(function Sidebar({
               aria-label={bridgeConnected ? "Connected" : "Offline"}
               className={`w-2 h-2 rounded-full shrink-0 ${
                 bridgeConnected
-                  ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
-                  : "bg-rose-500/80"
+                  ? "bg-[#22c55e]"
+                  : "bg-[#ef4444]"
               }`}
             />
             <span className="text-[13px] font-medium text-[#1F2328] dark:text-[#D5D9E0] truncate">

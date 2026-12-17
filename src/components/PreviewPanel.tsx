@@ -271,10 +271,10 @@ export function PreviewPanel({ chatUrls, onNotify }: PreviewPanelProps) {
   return (
     <section
       aria-label="Live build preview"
-      className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#F7F8FA] dark:bg-black"
+      className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#f4f4f6] dark:bg-[#0a0a0a]"
     >
-      {/* Compact top toolbar */}
-      <div className="shrink-0 px-2.5 sm:px-4 py-2 border-b border-black/[0.06] dark:border-white/[0.08] bg-white/75 dark:bg-[#0B0B0B]/75 backdrop-blur-xl z-20">
+      {/* Compact solid top toolbar */}
+      <div className="shrink-0 px-2.5 sm:px-4 py-2 border-b border-[#e4e4e7] dark:border-[#1f1f23] bg-white dark:bg-[#0a0a0a] z-20">
         <div className="max-w-6xl mx-auto flex items-center gap-1.5 sm:gap-2">
           {/* Port / URL input + dropdown switcher */}
           <div ref={dropdownRef} className="relative flex-1 min-w-0">
@@ -644,7 +644,7 @@ export function PreviewPanel({ chatUrls, onNotify }: PreviewPanelProps) {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/85 dark:bg-black/85 backdrop-blur-[2px]"
+                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white dark:bg-[#0a0a0a]"
                 >
                   <Loader2 className="w-5 h-5 animate-spin text-[#4A4E54] dark:text-[#C4C7C5]" />
                   <span className="text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6]">
@@ -655,7 +655,7 @@ export function PreviewPanel({ chatUrls, onNotify }: PreviewPanelProps) {
 
               {/* Non-intrusive mixed-content hint only when embedding non-localhost HTTP inside HTTPS */}
               {isMixedContentRisk && !isLoading && (
-                <div className="absolute bottom-3 left-3 right-3 z-10 px-3 py-2 rounded-xl bg-white/95 dark:bg-[#161616]/95 border border-black/[0.08] dark:border-white/[0.12] shadow-md flex items-center justify-between gap-2 text-xs text-[#4A4E54] dark:text-[#C4C7C5]">
+                <div className="absolute bottom-3 left-3 right-3 z-10 px-3 py-2 rounded-xl bg-white dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#26262a] flex items-center justify-between gap-2 text-xs text-[#4A4E54] dark:text-[#C4C7C5]">
                   <span className="truncate">
                     HTTP previews on remote hosts may be blocked in HTTPS frames.
                   </span>

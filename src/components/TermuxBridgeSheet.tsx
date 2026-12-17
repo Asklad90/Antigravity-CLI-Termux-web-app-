@@ -120,7 +120,7 @@ export function TermuxBridgeSheet({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 24, opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full sm:max-w-md max-h-[85dvh] flex flex-col rounded-t-3xl sm:rounded-3xl lg-sheet lg-specular border-t sm:border overflow-hidden will-change-transform"
+            className="relative z-10 w-full sm:max-w-md max-h-[85dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#141416] border-t sm:border border-[#e4e4e7] dark:border-[#26262a] overflow-hidden will-change-transform"
           >
             <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mt-2.5 sm:hidden shrink-0" />
 
@@ -130,8 +130,8 @@ export function TermuxBridgeSheet({
                 <span
                   className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                     isConnected
-                      ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]"
-                      : "bg-rose-500/80"
+                      ? "bg-[#22c55e]"
+                      : "bg-[#ef4444]"
                   }`}
                 />
                 <div className="min-w-0">
