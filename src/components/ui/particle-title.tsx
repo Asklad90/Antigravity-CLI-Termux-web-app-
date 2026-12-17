@@ -27,7 +27,7 @@ const LIGHT: Palette = {
 };
 const DARK: Palette = {
   ink: [244, 244, 245],
-  page: [0, 0, 0],
+  page: [10, 10, 10],
   blobs: [
     { rgb: [64, 66, 74], a: 0.28, fx: 0.04, fy: 0.08, fw: 0.62, fh: 0.78 },
     { rgb: [98, 98, 108], a: 0.2, fx: 0.44, fy: 0.22, fw: 0.54, fh: 0.7 },

@@ -54,6 +54,19 @@ interface CodeBlockProps {
   onOpenBridge: () => void;
 }
 
+function getLanguageDotClass(lang: string): string {
+  const l = lang.toLowerCase();
+  if (SHELL_LANGS.has(l)) return "bg-emerald-400";
+  if (["ts", "tsx", "typescript", "js", "jsx", "javascript"].includes(l)) {
+    return "bg-sky-400";
+  }
+  if (["py", "python"].includes(l)) return "bg-amber-400";
+  if (["json", "yaml", "yml", "toml", "css", "html"].includes(l)) {
+    return "bg-violet-400";
+  }
+  return "bg-zinc-400";
+}
+
 function CodeBlock({
   language,
   code,
@@ -71,6 +84,7 @@ function CodeBlock({
   const [execError, setExecError] = useState<string | null>(null);
 
   const isShell = SHELL_LANGS.has(language.toLowerCase());
+  const lineCount = useMemo(() => (code ? code.split(/\r?\n/).length : 0), [code]);
 
   const handleCopy = async () => {
     try {
@@ -104,18 +118,29 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-4 rounded-2xl overflow-hidden bg-[#F3F5F8] dark:bg-[#111111] border border-black/[0.08] dark:border-white/[0.09]">
-      <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-black/[0.06] dark:border-white/[0.06]">
-        <span className="text-xs font-mono text-[#5F6368] dark:text-[#9AA0A6] truncate">
-          {language || "text"}
-        </span>
+    <div className="my-4 rounded-2xl overflow-hidden bg-[#f4f4f6] dark:bg-[#111113] border border-[#e4e4e7] dark:border-[#232328]">
+      <div className="flex items-center justify-between gap-2 px-3.5 py-2 bg-[#ececef] dark:bg-[#161619] border-b border-[#e4e4e7] dark:border-[#232328]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${getLanguageDotClass(language)}`}
+            aria-hidden="true"
+          />
+          <span className="text-xs font-mono font-medium text-zinc-700 dark:text-zinc-300 truncate">
+            {language || "text"}
+          </span>
+          {lineCount > 1 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-[#e2e2e7] dark:bg-[#222226] text-[10px] font-mono text-zinc-500 dark:text-zinc-400 shrink-0">
+              {lineCount}L
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-1 shrink-0">
           {isShell && (
             <button
               type="button"
               onClick={handleRunInTermux}
               disabled={running}
-              className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-medium text-[#1A73E8] dark:text-[#7CACF8] hover:bg-[#1A73E8]/10 dark:hover:bg-[#4C8DF6]/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="min-h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-[#e2e2e7] dark:hover:bg-[#232328] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               title={
                 bridgeConnected
                   ? "Execute snippet via Termux Bridge"
@@ -125,7 +150,7 @@ function CodeBlock({
               {running ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Play className="w-3.5 h-3.5" />
+                <Play className="w-3 h-3 fill-current" />
               )}
               <span>{bridgeConnected ? "Run" : "Termux"}</span>
             </button>
@@ -133,11 +158,15 @@ function CodeBlock({
           <button
             type="button"
             onClick={handleCopy}
-            className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#111318] dark:hover:text-[#E8EAED] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className={`min-h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              copied
+                ? "text-emerald-600 dark:text-emerald-400 bg-[#e2e2e7] dark:bg-[#222226]"
+                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[#e2e2e7] dark:hover:bg-[#232328]"
+            }`}
           >
             {copied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Check className="w-3.5 h-3.5" />
                 <span>Copied</span>
               </>
             ) : (
@@ -150,24 +179,24 @@ function CodeBlock({
         </div>
       </div>
 
-      <pre className="p-3.5 overflow-x-auto text-[13px] leading-relaxed font-mono text-[#1F2328] dark:text-[#E2E6EC] chat-scroll">
+      <pre className="p-3.5 overflow-x-auto text-[13px] leading-[1.6] font-mono text-zinc-900 dark:text-zinc-200 chat-scroll">
         <code>{code}</code>
       </pre>
 
       {(execResult || execError) && (
-        <div className="border-t border-black/[0.08] dark:border-white/[0.08] bg-[#EAEEF3] dark:bg-[#080808] px-3.5 py-2.5 text-xs font-mono">
-          <div className="flex items-center justify-between gap-2 mb-1.5 text-[#5F6368] dark:text-[#9AA0A6]">
+        <div className="border-t border-[#e4e4e7] dark:border-[#232328] bg-[#e9e9ee] dark:bg-[#0d0d0f] px-3.5 py-2.5 text-xs font-mono">
+          <div className="flex items-center justify-between gap-2 mb-1.5 text-zinc-500 dark:text-zinc-400">
             <span className="inline-flex items-center gap-1.5">
               <Terminal className="w-3.5 h-3.5" />
-              <span>Termux output</span>
+              <span>Output</span>
             </span>
             {execResult && (
               <span
-                className={
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium ${
                   execResult.exitCode === 0
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-rose-600 dark:text-rose-400"
-                }
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                    : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                }`}
               >
                 exit {execResult.exitCode}
               </span>
@@ -178,7 +207,7 @@ function CodeBlock({
               {execError}
             </p>
           ) : (
-            <pre className="whitespace-pre-wrap break-words text-[#1F2328] dark:text-[#D5DAE2] max-h-56 overflow-y-auto chat-scroll">
+            <pre className="whitespace-pre-wrap break-words text-zinc-800 dark:text-zinc-300 max-h-56 overflow-y-auto chat-scroll">
               {execResult?.stdout || execResult?.stderr || "(no output)"}
             </pre>
           )}
@@ -440,7 +469,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({
 
         return (
           <code
-            className="px-1.5 py-0.5 rounded-md bg-black/[0.06] dark:bg-white/[0.09] text-[0.86em] font-mono text-[#111318] dark:text-[#E8EAED]"
+            className="px-1.5 py-0.5 rounded-md bg-[#ececef] dark:bg-[#1a1a1f] border border-[#e2e2e7] dark:border-[#27272e] text-[0.85em] font-mono text-zinc-900 dark:text-zinc-200"
             {...props}
           >
             {children}

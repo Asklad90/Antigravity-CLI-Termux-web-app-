@@ -375,24 +375,41 @@ export const MessageItem = memo(function MessageItem({
           </div>
         ) : displayText ? (
           <div className="group w-full min-w-0 flex items-center justify-end gap-1.5">
-            {!isGenerating && (
+            <div
+              className={`shrink-0 flex items-center gap-0.5 transition-opacity duration-150 ${
+                showUserEditAction
+                  ? "opacity-95 pointer-events-auto"
+                  : "opacity-0 pointer-events-none sm:pointer-events-auto sm:group-hover:opacity-100 focus-within:opacity-100"
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => {
-                  setEditDraft(message.text);
+                  onCopyText(message.text);
                   setShowUserEditAction(false);
-                  setEditing(true);
                 }}
-                aria-label="Edit prompt"
-                className={`shrink-0 h-8 w-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[var(--flat-surface-hover)] transition-opacity duration-150 cursor-pointer ${
-                  showUserEditAction
-                    ? "opacity-90 pointer-events-auto"
-                    : "opacity-0 pointer-events-none sm:pointer-events-auto sm:group-hover:opacity-100 focus:opacity-100"
-                }`}
+                aria-label="Copy prompt"
+                title="Copy prompt"
+                className="h-8 w-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[var(--flat-surface-hover)] transition-colors cursor-pointer"
               >
-                <Pencil className="w-3.5 h-3.5" />
+                <Copy className="w-3.5 h-3.5" />
               </button>
-            )}
+              {!isGenerating && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditDraft(message.text);
+                    setShowUserEditAction(false);
+                    setEditing(true);
+                  }}
+                  aria-label="Edit prompt"
+                  title="Edit prompt"
+                  className="h-8 w-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[var(--flat-surface-hover)] transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
             <div
               onClick={() => {
@@ -516,6 +533,15 @@ export const MessageItem = memo(function MessageItem({
             onOpenBridge={onOpenBridge}
             suppressedImagePaths={extractedImages.allNormalizedPaths}
           />
+        ) : message.isStreaming && (!message.thinkingSteps || message.thinkingSteps.length === 0) ? (
+          <div
+            aria-label="Generating response"
+            className="inline-flex items-center gap-1 py-2 px-1"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-500 animate-bounce [animation-delay:-0.24s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-500 animate-bounce [animation-delay:-0.12s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 dark:bg-zinc-500 animate-bounce" />
+          </div>
         ) : null}
 
         {hasSources && (
@@ -580,14 +606,17 @@ export const MessageItem = memo(function MessageItem({
               onClick={handleCopy}
               title={copied ? "Copied" : "Copy"}
               aria-label="Copy response"
-              className={`h-8 w-8 inline-flex items-center justify-center rounded-full transition-colors duration-150 active:scale-95 active:opacity-100 cursor-pointer ${
+              className={`h-8 inline-flex items-center justify-center gap-1 rounded-full transition-colors duration-150 active:scale-95 active:opacity-100 cursor-pointer ${
                 copied
-                  ? "text-emerald-600 dark:text-emerald-400 bg-[var(--flat-surface)]"
-                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[var(--flat-surface)]"
+                  ? "px-2.5 text-emerald-600 dark:text-emerald-400 bg-[var(--flat-surface)] border border-[var(--flat-border)]"
+                  : "w-8 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-[var(--flat-surface)]"
               }`}
             >
               {copied ? (
-                <Check className="w-[15px] h-[15px]" strokeWidth={2.2} />
+                <>
+                  <Check className="w-3.5 h-3.5" strokeWidth={2.2} />
+                  <span className="text-[11px] font-medium">Copied</span>
+                </>
               ) : (
                 <Copy className="w-[14px] h-[14px]" strokeWidth={1.85} />
               )}

@@ -114,9 +114,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void applyFullscreenMode() {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            getWindow().setAttributes(lp);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams lp = getWindow().getAttributes();
             lp.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -166,17 +172,12 @@ public class MainActivity extends AppCompatActivity {
         rootContainer = new FrameLayout(this);
         rootContainer.setBackgroundColor(SURFACE_BG_COLOR);
 
-        // True edge-to-edge fullscreen: only offset for the soft keyboard (IME) and display cutout
+        // True 100% edge-to-edge fullscreen: zero top/bottom system-bar letterbox padding;
+        // only lift the bottom edge when the soft keyboard (IME) is open.
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer, (v, windowInsets) -> {
             Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-            Insets cutoutInsets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
-            v.setPadding(
-                    cutoutInsets.left,
-                    cutoutInsets.top,
-                    cutoutInsets.right,
-                    Math.max(imeInsets.bottom, cutoutInsets.bottom)
-            );
-            return windowInsets;
+            v.setPadding(0, 0, 0, imeInsets.bottom);
+            return WindowInsetsCompat.CONSUMED;
         });
 
         webView = createConfiguredWebView();

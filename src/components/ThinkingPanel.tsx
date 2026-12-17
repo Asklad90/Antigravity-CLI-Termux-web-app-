@@ -346,6 +346,12 @@ export const ThinkingPanel = memo(function ThinkingPanel({
           </span>
         )}
 
+        {!expanded && steps.length > 0 && (
+          <span className="px-1.5 py-0.5 rounded-full bg-[var(--flat-surface)] border border-[var(--flat-border)] font-mono text-[10.5px] text-zinc-500 dark:text-zinc-400 shrink-0">
+            {steps.length} {steps.length === 1 ? "step" : "steps"}
+          </span>
+        )}
+
         {canToggle && (
           <motion.span
             aria-hidden="true"
@@ -371,7 +377,7 @@ export const ThinkingPanel = memo(function ThinkingPanel({
           >
             <div className="pt-1 pb-1.5 pl-1.5">
               {steps.length > 0 && (
-                <div className="border-l border-[var(--flat-border)] pl-3 space-y-1.5">
+                <div className="border-l-2 border-[var(--flat-border)] pl-3 space-y-1.5">
                   {/* "+N earlier steps" collapsed summary chip */}
                   {steps.length > COLLAPSE_THRESHOLD && (
                     <button
@@ -493,6 +499,14 @@ export const ThinkingPanel = memo(function ThinkingPanel({
                               <span className="min-w-0 flex-1 font-mono text-xs leading-5 text-zinc-600 dark:text-zinc-400 truncate">
                                 {parsed.detail}
                               </span>
+                            )}
+
+                            {isInspectable && (
+                              <ChevronDown
+                                className={`w-3 h-3 text-zinc-500 dark:text-zinc-600 shrink-0 transition-transform duration-150 ${
+                                  isInspected ? "rotate-180" : "-rotate-90"
+                                }`}
+                              />
                             )}
                           </div>
 

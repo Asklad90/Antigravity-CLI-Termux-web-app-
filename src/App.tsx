@@ -207,6 +207,7 @@ export default function App() {
   const activeSessionIdRef = useRef<string | null>(activeSessionId);
   activeSessionIdRef.current = activeSessionId;
   const [showScrollDown, setShowScrollDown] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -319,7 +320,9 @@ export default function App() {
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
       isNearBottomRef.current = distance < 140;
       const nextShow = distance > 180;
+      const nextScrolled = el.scrollTop > 8;
       setShowScrollDown((prev) => (prev === nextShow ? prev : nextShow));
+      setIsScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
     });
   }, []);
 
@@ -1294,7 +1297,7 @@ export default function App() {
   );
 
   return (
-    <div className="h-[var(--app-height,100dvh)] w-full flex overflow-hidden bg-white dark:bg-[#0a0a0a] text-[#111318] dark:text-[#f4f4f5]">
+    <div className="h-full w-full flex overflow-hidden bg-white dark:bg-[#0a0a0a] text-[#111318] dark:text-[#f4f4f5]">
       <Sidebar
         openMobile={mobileSidebarOpen}
         openDesktop={desktopSidebarOpen}
@@ -1331,8 +1334,14 @@ export default function App() {
       {/* Main workspace stage */}
       <div className="flex-1 flex flex-col min-w-0 h-full relative bg-white dark:bg-[#0a0a0a]">
         {/* Solid flat top bar */}
-        <header className="shrink-0 bg-white dark:bg-[#0a0a0a] px-3 sm:px-4 pt-safe z-20">
-          <div className="h-[56px] grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <header
+          className={`shrink-0 bg-white dark:bg-[#0a0a0a] px-3 sm:px-4 pt-safe z-20 transition-colors border-b ${
+            isScrolled && activeTab === "chat" && messages.length > 0
+              ? "border-[#e4e4e7] dark:border-[#1c1c20]"
+              : "border-transparent"
+          }`}
+        >
+          <div className="h-[54px] grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             {/* Left: flat circular hamburger button */}
             <div className="flex items-center justify-start">
               <button
@@ -1345,7 +1354,7 @@ export default function App() {
                   }
                 }}
                 aria-label="Toggle navigation menu"
-                className="h-10 w-10 rounded-full bg-[#f4f4f6] dark:bg-[#18181b] hover:bg-[#eaeaee] dark:hover:bg-[#242428] flex items-center justify-center text-[#111318] dark:text-[#e4e4e7] transition-colors duration-150 active:scale-95 cursor-pointer shrink-0"
+                className="h-10 w-10 rounded-full bg-[#f4f4f6] dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#242429] hover:bg-[#eaeaee] dark:hover:bg-[#222227] flex items-center justify-center text-[#111318] dark:text-[#e4e4e7] transition-colors duration-150 active:scale-95 cursor-pointer shrink-0"
               >
                 <Menu className="w-[18px] h-[18px]" strokeWidth={2} />
               </button>
@@ -1355,7 +1364,7 @@ export default function App() {
             <div
               role="tablist"
               aria-label="Workspace view"
-              className="bg-[#f4f4f6] dark:bg-[#161618] inline-flex items-center p-1 h-10 rounded-full shrink-0"
+              className="bg-[#f4f4f6] dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#242429] inline-flex items-center p-1 h-10 rounded-full shrink-0"
             >
               {(["chat", "preview"] as const).map((tabKey) => {
                 const selected = activeTab === tabKey;
@@ -1387,7 +1396,7 @@ export default function App() {
 
             {/* Right: solid green status dot + icon button in one flat pill */}
             <div className="flex items-center justify-end">
-              <div className="bg-[#f4f4f6] dark:bg-[#161618] rounded-full h-10 px-1.5 inline-flex items-center gap-0.5 shrink-0">
+              <div className="bg-[#f4f4f6] dark:bg-[#161618] border border-[#e4e4e7] dark:border-[#242429] rounded-full h-10 px-1.5 inline-flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setBridgeSheetOpen(true)}
@@ -1510,6 +1519,14 @@ export default function App() {
 
           {/* Solid flat bottom composer dock */}
           <div className="shrink-0 bg-white dark:bg-[#0a0a0a] z-20">
+            {isGenerating && (
+              <div
+                aria-hidden="true"
+                className="h-[2px] w-full bg-[#e4e4e7] dark:bg-[#1a1a1e] overflow-hidden"
+              >
+                <div className="h-full w-1/3 bg-zinc-900 dark:bg-zinc-200 animate-flat-progress" />
+              </div>
+            )}
             <AIComposer
               embedded
               initialTheme={theme}

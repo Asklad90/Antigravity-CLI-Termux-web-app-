@@ -1554,6 +1554,13 @@ export default function AIComposer({
                       }`}
                       strokeWidth={1.85}
                     />
+                    <span className="hidden min-[380px]:inline text-[12.5px] font-medium text-[var(--aic-text-secondary)] truncate max-w-[84px]">
+                      {autoMode
+                        ? 'Auto'
+                        : activeModel.name
+                            .replace(/^Gemini 4\s+/i, '')
+                            .replace(/^Claude\s+/i, '')}
+                    </span>
                     <ChevronDown
                       className={`w-3.5 h-3.5 text-[var(--aic-text-muted)] shrink-0 transition-transform duration-150 ${
                         modelMenuOpen ? 'rotate-180' : ''
